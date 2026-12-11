@@ -24,6 +24,8 @@
       --in-fg: #1e603d;
       --out-bg: #f9e1e1;
       --out-fg: #8f2424;
+      --pie-in: #278655;
+      --pie-out: #c93b3b;
     }
 
     * { box-sizing: border-box; }
@@ -35,7 +37,7 @@
       background: var(--bg);
     }
 
-    h1 {
+    h1, h2 {
       font-family: "Fraunces", Georgia, serif;
       letter-spacing: -0.01em;
     }
@@ -197,6 +199,7 @@
       cursor: pointer;
     }
     button.ghost { background: #e8eff3; color: var(--ink); }
+    button.ghost.active { background: var(--brand); color: #fff; }
     button.light { background: rgba(255, 255, 255, 0.2); color: #fff; border: 1px solid rgba(255, 255, 255, 0.35); }
     button.danger { background: var(--out-bg); color: var(--out-fg); padding: 4px 8px; font-size: 12px; }
 
@@ -305,11 +308,70 @@
     .tag.Pemasukan { background: var(--in-bg); color: var(--in-fg); }
     .tag.Pengeluaran { background: var(--out-bg); color: var(--out-fg); }
 
+    .viz-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    .viz-head h2 {
+      margin: 0;
+      font-size: 20px;
+      color: var(--brand);
+    }
+    .viz-body {
+      margin-top: 16px;
+      display: grid;
+      grid-template-columns: minmax(220px, 280px) 1fr;
+      align-items: center;
+      gap: 24px;
+    }
+    .pie-wrap {
+      display: grid;
+      place-items: center;
+    }
+    .pie-wrap svg {
+      width: 100%;
+      max-width: 260px;
+      height: auto;
+      display: block;
+    }
+    .legend {
+      display: grid;
+      gap: 10px;
+    }
+    .legend-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--bg);
+      border: 1px solid var(--line);
+      font-size: 14px;
+    }
+    .swatch {
+      width: 14px;
+      height: 14px;
+      border-radius: 4px;
+      margin-top: 3px;
+      flex-shrink: 0;
+    }
+    .swatch.in { background: var(--pie-in); }
+    .swatch.out { background: var(--pie-out); }
+    .legend-val {
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      margin-top: 2px;
+    }
+
     [hidden] { display: none !important; }
 
     @media (max-width: 640px) {
       .app { padding: 10px; }
       .cards { grid-template-columns: 1fr; }
+      .viz-body { grid-template-columns: 1fr; }
       .cat-item { grid-template-columns: 1fr auto; }
       .cat-item .bar-track { grid-column: 1 / -1; }
       .stack-mobile input,
@@ -343,91 +405,116 @@
       </div>
       <div class="row">
         <input id="monthFilter" type="month" aria-label="Filter bulan" />
+        <button class="light" type="button" id="btnOpenViz">Visualisasi</button>
         <button class="light" type="button" id="btnLogout">Keluar</button>
       </div>
     </header>
 
-    <section class="cards">
-      <div class="panel">
-        <div class="stat-label">Saldo Kumulatif</div>
-        <div class="stat-row">
-          <div class="stat-val" id="valSaldo">Rp***</div>
-          <button type="button" class="eye-btn" data-target="valSaldo" aria-label="Tampilkan saldo kumulatif"></button>
+    <div id="mainContent" style="display:grid;gap:12px">
+      <section class="cards">
+        <div class="panel">
+          <div class="stat-label">Saldo Kumulatif</div>
+          <div class="stat-row">
+            <div class="stat-val" id="valSaldo">Rp***</div>
+            <button type="button" class="eye-btn" data-target="valSaldo" aria-label="Tampilkan saldo kumulatif"></button>
+          </div>
         </div>
-      </div>
-      <div class="panel">
-        <div class="stat-label" id="labelIn">Pemasukan Bulan Ini</div>
-        <div class="stat-row">
-          <div class="stat-val in" id="valIn">Rp***</div>
-          <button type="button" class="eye-btn" data-target="valIn" aria-label="Tampilkan pemasukan"></button>
+        <div class="panel">
+          <div class="stat-label" id="labelIn">Pemasukan Bulan Ini</div>
+          <div class="stat-row">
+            <div class="stat-val in" id="valIn">Rp***</div>
+            <button type="button" class="eye-btn" data-target="valIn" aria-label="Tampilkan pemasukan"></button>
+          </div>
         </div>
-      </div>
-      <div class="panel">
-        <div class="stat-label" id="labelOut">Pengeluaran Bulan Ini</div>
-        <div class="stat-row">
-          <div class="stat-val out" id="valOut">Rp***</div>
-          <button type="button" class="eye-btn" data-target="valOut" aria-label="Tampilkan pengeluaran"></button>
+        <div class="panel">
+          <div class="stat-label" id="labelOut">Pengeluaran Bulan Ini</div>
+          <div class="stat-row">
+            <div class="stat-val out" id="valOut">Rp***</div>
+            <button type="button" class="eye-btn" data-target="valOut" aria-label="Tampilkan pengeluaran"></button>
+          </div>
         </div>
-      </div>
-    </section>
+      </section>
 
-    <form class="panel row stack-mobile" id="txForm">
-      <input id="txTanggal" type="date" required />
-      <select id="txJenis" aria-label="Jenis transaksi">
-        <option value="Pengeluaran">Pengeluaran</option>
-        <option value="Pemasukan">Pemasukan</option>
-      </select>
-      <select id="txKategori" aria-label="Kategori"></select>
-      <input id="txKet" class="grow" type="text" placeholder="Keterangan (mis. Belanja pasar / Gaji)" required />
-      <input id="txNominal" class="w-num" type="text" inputmode="numeric" placeholder="Nominal (Rp)" required />
-      <button type="submit" id="txSubmit">Simpan</button>
-      <button type="button" class="ghost" id="txCancel" hidden>Batal Edit</button>
-      <span class="note" id="statusMsg"></span>
-    </form>
+      <form class="panel row stack-mobile" id="txForm">
+        <input id="txTanggal" type="date" required />
+        <select id="txJenis" aria-label="Jenis transaksi">
+          <option value="Pengeluaran">Pengeluaran</option>
+          <option value="Pemasukan">Pemasukan</option>
+        </select>
+        <select id="txKategori" aria-label="Kategori"></select>
+        <input id="txKet" class="grow" type="text" placeholder="Keterangan (mis. Belanja pasar / Gaji)" required />
+        <input id="txNominal" class="w-num" type="text" inputmode="numeric" placeholder="Nominal (Rp)" required />
+        <button type="submit" id="txSubmit">Simpan</button>
+        <button type="button" class="ghost" id="txCancel" hidden>Batal Edit</button>
+        <span class="note" id="statusMsg"></span>
+      </form>
 
-    <section class="panel">
-      <div class="stat-label">Ringkasan Pengeluaran per Kategori</div>
-      <div class="cat-list" id="catList"></div>
-    </section>
+      <section class="panel">
+        <div class="stat-label">Ringkasan Pengeluaran per Kategori</div>
+        <div class="cat-list" id="catList"></div>
+      </section>
 
-    <section class="panel table-wrap">
-      <div class="table-tools">
-        <div class="row">
-          <select id="catFilter" aria-label="Filter kategori">
-            <option value="">Semua Kategori</option>
-          </select>
-          <button type="button" class="ghost" id="btnSortKat">Urut Kategori: Tanggal</button>
+      <section class="panel table-wrap">
+        <div class="table-tools">
+          <div class="row">
+            <select id="catFilter" aria-label="Filter kategori">
+              <option value="">Semua Kategori</option>
+            </select>
+            <button type="button" class="ghost" id="btnSortKat">Urut Kategori: Tanggal</button>
+          </div>
+          <div class="row">
+            <span class="note" id="tableCount"></span>
+            <span class="table-summary" id="catTotalBadge" hidden></span>
+          </div>
         </div>
-        <div class="row">
-          <span class="note" id="tableCount"></span>
-          <span class="table-summary" id="catTotalBadge" hidden></span>
+        <table>
+          <thead>
+            <tr>
+              <th>Tanggal</th>
+              <th>Jenis</th>
+              <th>
+                <button type="button" class="sort-btn" id="thSortKat">
+                  Kategori <span id="sortArrow">↕</span>
+                </button>
+              </th>
+              <th>Keterangan</th>
+              <th>Dicatat</th>
+              <th class="num">Nominal</th>
+              <th>Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="txBody"></tbody>
+          <tfoot id="txFoot" hidden>
+            <tr>
+              <td colspan="5" id="footLabel">Total</td>
+              <td class="num" id="footTotal">Rp0</td>
+              <td></td>
+            </tr>
+          </tfoot>
+        </table>
+      </section>
+    </div>
+
+    <section class="panel" id="vizView" hidden>
+      <div class="viz-head">
+        <div>
+          <h2>Rasio Pengeluaran terhadap Pemasukan</h2>
+          <div class="note" id="vizRangeLabel">-</div>
         </div>
+        <button type="button" class="ghost" id="btnBackMain">Kembali</button>
       </div>
-      <table>
-        <thead>
-          <tr>
-            <th>Tanggal</th>
-            <th>Jenis</th>
-            <th>
-              <button type="button" class="sort-btn" id="thSortKat">
-                Kategori <span id="sortArrow">↕</span>
-              </button>
-            </th>
-            <th>Keterangan</th>
-            <th>Dicatat</th>
-            <th class="num">Nominal</th>
-            <th>Aksi</th>
-          </tr>
-        </thead>
-        <tbody id="txBody"></tbody>
-        <tfoot id="txFoot" hidden>
-          <tr>
-            <td colspan="5" id="footLabel">Total</td>
-            <td class="num" id="footTotal">Rp0</td>
-            <td></td>
-          </tr>
-        </tfoot>
-      </table>
+
+      <div class="row" style="margin-top:12px" id="vizPeriods">
+        <button type="button" class="ghost active" data-months="1">1 Bulan</button>
+        <button type="button" class="ghost" data-months="3">3 Bulan</button>
+        <button type="button" class="ghost" data-months="6">6 Bulan</button>
+        <button type="button" class="ghost" data-months="12">1 Tahun</button>
+      </div>
+
+      <div class="viz-body">
+        <div class="pie-wrap" id="pieContainer"></div>
+        <div class="legend" id="pieLegend"></div>
+      </div>
     </section>
   </main>
 
@@ -454,6 +541,8 @@
       editingId: null,
       catFilter: "",
       catSort: "none",
+      view: "main",
+      vizMonths: 1,
       visible: {
         valSaldo: false,
         valIn: false,
@@ -464,6 +553,96 @@
     const $ = (id) => document.getElementById(id);
     const parseDigits = (v) => Number(String(v).replace(/\D/g, "")) || 0;
     const formatRp = (n) => (n < 0 ? "-Rp" : "Rp") + Math.abs(Number(n)).toLocaleString("id-ID");
+    const formatPct = (n) => Number(n.toFixed(1)).toLocaleString("id-ID") + "%";
+
+    function shiftYearMonth(ym, delta) {
+      const [y, m] = ym.split("-").map(Number);
+      const d = new Date(y, m - 1 + delta, 1);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    }
+
+    function renderViz() {
+      const endYm = $("monthFilter").value || new Date().toISOString().slice(0, 7);
+      const count = store.vizMonths;
+      const allowed = new Set();
+      for (let i = 0; i < count; i++) {
+        allowed.add(shiftYearMonth(endYm, -i));
+      }
+      const startYm = shiftYearMonth(endYm, -(count - 1));
+      $("vizRangeLabel").textContent = count === 1
+        ? `Periode: ${endYm}`
+        : `Periode: ${startYm} s.d. ${endYm} (${count} bulan)`;
+
+      document.querySelectorAll("#vizPeriods button").forEach((btn) => {
+        btn.classList.toggle("active", Number(btn.dataset.months) === count);
+      });
+
+      let totalIn = 0;
+      let totalOut = 0;
+      for (const r of store.rows) {
+        const ym = String(r.tanggal).slice(0, 7);
+        if (!allowed.has(ym)) continue;
+        const nom = Number(r.nominal || 0);
+        if (r.jenis === "Pemasukan") totalIn += nom;
+        else totalOut += nom;
+      }
+
+      const pieBox = $("pieContainer");
+      const legendBox = $("pieLegend");
+
+      if (totalIn <= 0 && totalOut <= 0) {
+        pieBox.innerHTML = `<svg viewBox="0 0 200 200"><circle cx="100" cy="100" r="88" fill="#d4dfe7"/><text x="100" y="105" text-anchor="middle" fill="#536675" font-size="13" font-weight="600">Belum ada data</text></svg>`;
+        legendBox.innerHTML = `<span class="note">Belum ada transaksi pemasukan maupun pengeluaran pada rentang ini.</span>`;
+        return;
+      }
+
+      if (totalIn <= 0 && totalOut > 0) {
+        pieBox.innerHTML = `<svg viewBox="0 0 200 200"><circle cx="100" cy="100" r="88" fill="var(--pie-out)"/><text x="100" y="98" text-anchor="middle" fill="#fff" font-size="14" font-weight="700">Pengeluaran</text><text x="100" y="118" text-anchor="middle" fill="#fff" font-size="12">Tanpa pemasukan</text></svg>`;
+        legendBox.innerHTML = `
+          <div class="legend-item"><span class="swatch in"></span><div><div>Sisa Pemasukan</div><div class="legend-val">Rp0 (0%)</div></div></div>
+          <div class="legend-item"><span class="swatch out"></span><div><div>Pengeluaran</div><div class="legend-val">${formatRp(totalOut)}</div></div></div>
+        `;
+        return;
+      }
+
+      const outRatio = Math.min(totalOut / totalIn, 1);
+      const outPct = (totalOut / totalIn) * 100;
+      const remNominal = totalIn - totalOut;
+      const remPct = Math.max(100 - outPct, 0);
+
+      const r = 44;
+      const circ = 2 * Math.PI * r;
+      const outDash = outRatio * circ;
+
+      pieBox.innerHTML = `
+        <svg viewBox="0 0 200 200" role="img" aria-label="Pie chart pemasukan dan pengeluaran">
+          <circle cx="100" cy="100" r="88" fill="var(--pie-in)" />
+          ${outRatio > 0 ? `<circle cx="100" cy="100" r="${r}" fill="none" stroke="var(--pie-out)" stroke-width="88" stroke-dasharray="${outDash} ${circ}" transform="rotate(-90 100 100)" />` : ""}
+        </svg>
+      `;
+
+      const defisitNote = remNominal < 0
+        ? `<div class="note" style="color:var(--out-fg)">Pengeluaran melebihi pemasukan sebesar ${formatRp(Math.abs(remNominal))}.</div>`
+        : "";
+
+      legendBox.innerHTML = `
+        <div class="legend-item">
+          <span class="swatch in"></span>
+          <div>
+            <div>Sisa Pemasukan (dari total ${formatRp(totalIn)})</div>
+            <div class="legend-val">${formatRp(Math.max(remNominal, 0))} (${formatPct(remPct)})</div>
+          </div>
+        </div>
+        <div class="legend-item">
+          <span class="swatch out"></span>
+          <div>
+            <div>Pengeluaran</div>
+            <div class="legend-val">${formatRp(totalOut)} (${formatPct(outPct)})</div>
+          </div>
+        </div>
+        ${defisitNote}
+      `;
+    }
 
     function fillCategories(jenis, selected) {
       const list = CONFIG.categories[jenis] || ["Lainnya"];
@@ -522,10 +701,20 @@
       $("appView").hidden = !loggedIn;
       if (!loggedIn) return;
 
+      const isViz = store.view === "viz";
+      $("mainContent").hidden = isViz;
+      $("vizView").hidden = !isViz;
+      $("btnOpenViz").hidden = isViz;
+
       $("userLabel").textContent = store.user.email;
       const ym = $("monthFilter").value;
       $("labelIn").textContent = `Pemasukan (${ym})`;
       $("labelOut").textContent = `Pengeluaran (${ym})`;
+
+      if (isViz) {
+        renderViz();
+        return;
+      }
 
       let saldoTotal = 0;
       let monthIn = 0;
@@ -725,6 +914,21 @@
       render();
     }
 
+    $("btnOpenViz").addEventListener("click", () => {
+      store.view = "viz";
+      render();
+    });
+    $("btnBackMain").addEventListener("click", () => {
+      store.view = "main";
+      render();
+    });
+    document.querySelectorAll("#vizPeriods button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        store.vizMonths = Number(btn.dataset.months);
+        renderViz();
+      });
+    });
+
     document.querySelectorAll(".eye-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         const key = btn.dataset.target;
@@ -825,6 +1029,8 @@
       store.rows = [];
       store.catFilter = "";
       store.catSort = "none";
+      store.view = "main";
+      store.vizMonths = 1;
       store.visible = { valSaldo: false, valIn: false, valOut: false };
       resetForm();
       render();
