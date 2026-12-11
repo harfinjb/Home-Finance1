@@ -81,7 +81,7 @@
     .top {
       background:
         linear-gradient(rgba(22, 35, 44, 0.52), rgba(22, 35, 44, 0.72)),
-        url("header.jpeg") center / cover no-repeat,
+        url("header.jpg") center / cover no-repeat,
         var(--brand);
       color: #fff;
       border-radius: 14px;
@@ -245,6 +245,15 @@
       font-size: 13px;
     }
 
+    .table-summary {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--brand);
+      font-variant-numeric: tabular-nums;
+    }
+    .table-summary.in { color: var(--in-fg); }
+    .table-summary.out { color: var(--out-fg); }
+
     .table-wrap {
       padding: 0;
       overflow-x: auto;
@@ -264,6 +273,15 @@
     }
 
     th { background: var(--surface-alt); color: var(--brand); }
+    tfoot td {
+      background: var(--surface-alt);
+      font-weight: 700;
+      color: var(--brand);
+      border-bottom: none;
+    }
+    tfoot td.in { color: var(--in-fg); }
+    tfoot td.out { color: var(--out-fg); }
+
     .sort-btn {
       background: transparent;
       border: none;
@@ -380,7 +398,10 @@
           </select>
           <button type="button" class="ghost" id="btnSortKat">Urut Kategori: Tanggal</button>
         </div>
-        <span class="note" id="tableCount"></span>
+        <div class="row">
+          <span class="note" id="tableCount"></span>
+          <span class="table-summary" id="catTotalBadge" hidden></span>
+        </div>
       </div>
       <table>
         <thead>
@@ -399,6 +420,13 @@
           </tr>
         </thead>
         <tbody id="txBody"></tbody>
+        <tfoot id="txFoot" hidden>
+          <tr>
+            <td colspan="5" id="footLabel">Total</td>
+            <td class="num" id="footTotal">Rp0</td>
+            <td></td>
+          </tr>
+        </tfoot>
       </table>
     </section>
   </main>
@@ -574,6 +602,50 @@
       }
 
       $("tableCount").textContent = `${monthRows.length} baris ditampilkan`;
+
+      const badge = $("catTotalBadge");
+      const foot = $("txFoot");
+      const footTotal = $("footTotal");
+      badge.classList.remove("in", "out");
+      footTotal.classList.remove("in", "out");
+
+      if (store.catFilter) {
+        let catIn = 0;
+        let catOut = 0;
+        for (const r of monthRows) {
+          const nom = Number(r.nominal || 0);
+          if (r.jenis === "Pemasukan") catIn += nom;
+          else catOut += nom;
+        }
+
+        let labelText = `Total ${store.catFilter} (${ym})`;
+        let totalText = formatRp(0);
+        let toneClass = "";
+
+        if (catIn > 0 && catOut === 0) {
+          totalText = formatRp(catIn);
+          toneClass = "in";
+        } else if (catOut > 0 && catIn === 0) {
+          totalText = formatRp(catOut);
+          toneClass = "out";
+        } else if (catIn > 0 && catOut > 0) {
+          labelText = `Total ${store.catFilter} (Masuk ${formatRp(catIn)} − Keluar ${formatRp(catOut)})`;
+          totalText = formatRp(catIn - catOut);
+          toneClass = catIn - catOut >= 0 ? "in" : "out";
+        }
+
+        badge.hidden = false;
+        badge.textContent = `Total: ${totalText}`;
+        if (toneClass) badge.classList.add(toneClass);
+
+        foot.hidden = false;
+        $("footLabel").textContent = labelText;
+        footTotal.textContent = totalText;
+        if (toneClass) footTotal.classList.add(toneClass);
+      } else {
+        badge.hidden = true;
+        foot.hidden = true;
+      }
 
       const tbody = $("txBody");
       tbody.innerHTML = "";
