@@ -137,6 +137,8 @@
       font-weight: 800;
       font-variant-numeric: tabular-nums;
       color: var(--brand);
+      cursor: pointer;
+      user-select: none;
     }
     .stat-val.in { color: var(--in-fg); }
     .stat-val.out { color: var(--out-fg); }
@@ -269,6 +271,7 @@
       </div>
       <div class="row">
         <input id="monthFilter" type="month" aria-label="Filter bulan" />
+        <button class="light" type="button" id="btnToggleSaldo">Lihat Saldo</button>
         <button class="light" type="button" id="btnLogout">Keluar</button>
       </div>
     </header>
@@ -276,15 +279,15 @@
     <section class="cards">
       <div class="panel">
         <div class="stat-label">Saldo Kumulatif</div>
-        <div class="stat-val" id="valSaldo">Rp0</div>
+        <div class="stat-val" id="valSaldo" title="Klik untuk tampilkan atau sembunyikan">Rp***</div>
       </div>
       <div class="panel">
         <div class="stat-label" id="labelIn">Pemasukan Bulan Ini</div>
-        <div class="stat-val in" id="valIn">Rp0</div>
+        <div class="stat-val in" id="valIn" title="Klik untuk tampilkan atau sembunyikan">Rp***</div>
       </div>
       <div class="panel">
         <div class="stat-label" id="labelOut">Pengeluaran Bulan Ini</div>
-        <div class="stat-val out" id="valOut">Rp0</div>
+        <div class="stat-val out" id="valOut" title="Klik untuk tampilkan atau sembunyikan">Rp***</div>
       </div>
     </section>
 
@@ -342,12 +345,14 @@
     const store = {
       user: null,
       rows: [],
-      editingId: null
+      editingId: null,
+      showBalances: false
     };
 
     const $ = (id) => document.getElementById(id);
     const parseDigits = (v) => Number(String(v).replace(/\D/g, "")) || 0;
     const formatRp = (n) => (n < 0 ? "-Rp" : "Rp") + Math.abs(Number(n)).toLocaleString("id-ID");
+    const maskRp = (n) => (store.showBalances ? formatRp(n) : "Rp***");
 
     function fillCategories(jenis, selected) {
       const list = CONFIG.categories[jenis] || ["Lainnya"];
@@ -376,6 +381,11 @@
       $("txSubmit").textContent = "Perbarui";
       $("txCancel").hidden = false;
       $("txKet").focus();
+    }
+
+    function toggleBalances() {
+      store.showBalances = !store.showBalances;
+      render();
     }
 
     function render() {
@@ -407,10 +417,11 @@
         }
       }
 
-      $("valSaldo").textContent = formatRp(saldoTotal);
-      $("valSaldo").classList.toggle("out", saldoTotal < 0);
-      $("valIn").textContent = formatRp(monthIn);
-      $("valOut").textContent = formatRp(monthOut);
+      $("valSaldo").textContent = maskRp(saldoTotal);
+      $("valSaldo").classList.toggle("out", store.showBalances && saldoTotal < 0);
+      $("valIn").textContent = maskRp(monthIn);
+      $("valOut").textContent = maskRp(monthOut);
+      $("btnToggleSaldo").textContent = store.showBalances ? "Sembunyikan Saldo" : "Lihat Saldo";
 
       const catBox = $("catList");
       catBox.innerHTML = "";
@@ -510,6 +521,11 @@
       render();
     }
 
+    ["valSaldo", "valIn", "valOut"].forEach((id) => {
+      $(id).addEventListener("click", toggleBalances);
+    });
+    $("btnToggleSaldo").addEventListener("click", toggleBalances);
+
     $("txNominal").addEventListener("input", (e) => {
       const digits = e.target.value.replace(/\D/g, "");
       e.target.value = digits ? Number(digits).toLocaleString("id-ID") : "";
@@ -593,6 +609,7 @@
       if (db) await db.auth.signOut();
       store.user = null;
       store.rows = [];
+      store.showBalances = false;
       resetForm();
       render();
     });
