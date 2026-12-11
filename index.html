@@ -134,3 +134,487 @@
     .stat-val {
       margin-top: 4px;
       font-size: 22px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      color: var(--brand);
+    }
+    .stat-val.in { color: var(--in-fg); }
+    .stat-val.out { color: var(--out-fg); }
+
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    input, select, button {
+      font: inherit;
+      padding: 9px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      background: #fff;
+      color: var(--ink);
+    }
+
+    .w-num { width: 140px; }
+    .grow { flex: 1; min-width: 180px; }
+
+    button {
+      background: var(--brand);
+      color: #fff;
+      border: none;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.ghost { background: #e8eff3; color: var(--ink); }
+    button.light { background: rgba(255, 255, 255, 0.2); color: #fff; border: 1px solid rgba(255, 255, 255, 0.35); }
+    button.danger { background: var(--out-bg); color: var(--out-fg); padding: 4px 8px; font-size: 12px; }
+
+    .note { font-size: 13px; color: var(--muted); }
+
+    .cat-list {
+      display: grid;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .cat-item {
+      display: grid;
+      grid-template-columns: 140px 1fr 110px;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+    }
+
+    .bar-track {
+      height: 8px;
+      border-radius: 999px;
+      background: var(--surface-alt);
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      background: var(--out-fg);
+      border-radius: 999px;
+    }
+
+    .table-wrap {
+      padding: 0;
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    th, td {
+      border-bottom: 1px solid var(--line);
+      padding: 9px 10px;
+      text-align: left;
+      white-space: nowrap;
+    }
+
+    th { background: var(--surface-alt); color: var(--brand); }
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+
+    .tag {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .tag.Pemasukan { background: var(--in-bg); color: var(--in-fg); }
+    .tag.Pengeluaran { background: var(--out-bg); color: var(--out-fg); }
+
+    [hidden] { display: none !important; }
+
+    @media (max-width: 640px) {
+      .app { padding: 10px; }
+      .cards { grid-template-columns: 1fr; }
+      .cat-item { grid-template-columns: 1fr auto; }
+      .cat-item .bar-track { grid-column: 1 / -1; }
+      .stack-mobile input,
+      .stack-mobile select,
+      .stack-mobile button {
+        width: 100%;
+        min-height: 42px;
+        font-size: 16px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <section class="gate" id="loginView">
+    <form class="gate-card" id="loginForm">
+      <h1>Household Finance</h1>
+      <p>Masuk dengan akun keluarga untuk melihat saldo dan mencatat transaksi.</p>
+      <input id="email" type="email" placeholder="Email" required autocomplete="username" />
+      <input id="password" type="password" placeholder="Password" required autocomplete="current-password" />
+      <button type="submit">Masuk</button>
+      <span class="note" id="loginMsg"></span>
+    </form>
+  </section>
+
+  <main class="app" id="appView" hidden>
+    <header class="top">
+      <div>
+        <h1>Household Finance</h1>
+        <p class="couple">Harfin &amp; Frista</p>
+        <small id="userLabel">-</small>
+      </div>
+      <div class="row">
+        <input id="monthFilter" type="month" aria-label="Filter bulan" />
+        <button class="light" type="button" id="btnLogout">Keluar</button>
+      </div>
+    </header>
+
+    <section class="cards">
+      <div class="panel">
+        <div class="stat-label">Saldo Kumulatif</div>
+        <div class="stat-val" id="valSaldo">Rp0</div>
+      </div>
+      <div class="panel">
+        <div class="stat-label" id="labelIn">Pemasukan Bulan Ini</div>
+        <div class="stat-val in" id="valIn">Rp0</div>
+      </div>
+      <div class="panel">
+        <div class="stat-label" id="labelOut">Pengeluaran Bulan Ini</div>
+        <div class="stat-val out" id="valOut">Rp0</div>
+      </div>
+    </section>
+
+    <form class="panel row stack-mobile" id="txForm">
+      <input id="txTanggal" type="date" required />
+      <select id="txJenis" aria-label="Jenis transaksi">
+        <option value="Pengeluaran">Pengeluaran</option>
+        <option value="Pemasukan">Pemasukan</option>
+      </select>
+      <select id="txKategori" aria-label="Kategori"></select>
+      <input id="txKet" class="grow" type="text" placeholder="Keterangan (mis. Belanja pasar / Gaji)" required />
+      <input id="txNominal" class="w-num" type="text" inputmode="numeric" placeholder="Nominal (Rp)" required />
+      <button type="submit" id="txSubmit">Simpan</button>
+      <button type="button" class="ghost" id="txCancel" hidden>Batal Edit</button>
+      <span class="note" id="statusMsg"></span>
+    </form>
+
+    <section class="panel">
+      <div class="stat-label">Ringkasan Pengeluaran per Kategori</div>
+      <div class="cat-list" id="catList"></div>
+    </section>
+
+    <section class="panel table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Tanggal</th>
+            <th>Jenis</th>
+            <th>Kategori</th>
+            <th>Keterangan</th>
+            <th>Dicatat</th>
+            <th class="num">Nominal</th>
+            <th>Aksi</th>
+          </tr>
+        </thead>
+        <tbody id="txBody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+    const CONFIG = {
+      supabaseUrl: "https://evxvcnsmybvngemkrtxb.supabase.co",
+      supabaseKey: "sb_publishable_AHYOKdVk5_KdRb-eJy-qcg_pQaPaQFw",
+      categories: {
+        Pemasukan: ["Gaji", "Tunjangan", "Usaha / Sampingan", "Lainnya"],
+        Pengeluaran: ["Makan & Dapur", "Tagihan & Listrik", "Transport", "Rumah Tangga", "Tabungan / Investasi", "Hiburan & Olahraga", "Lainnya"]
+      }
+    };
+
+    const db = window.supabase
+      ? window.supabase.createClient(CONFIG.supabaseUrl, CONFIG.supabaseKey)
+      : null;
+
+    const store = {
+      user: null,
+      rows: [],
+      editingId: null
+    };
+
+    const $ = (id) => document.getElementById(id);
+    const parseDigits = (v) => Number(String(v).replace(/\D/g, "")) || 0;
+    const formatRp = (n) => (n < 0 ? "-Rp" : "Rp") + Math.abs(Number(n)).toLocaleString("id-ID");
+
+    function fillCategories(jenis, selected) {
+      const list = CONFIG.categories[jenis] || ["Lainnya"];
+      $("txKategori").innerHTML = list.map((c) => `<option value="${c}">${c}</option>`).join("");
+      if (selected && list.includes(selected)) $("txKategori").value = selected;
+    }
+
+    function resetForm() {
+      store.editingId = null;
+      $("txTanggal").value = new Date().toISOString().slice(0, 10);
+      $("txJenis").value = "Pengeluaran";
+      fillCategories("Pengeluaran");
+      $("txKet").value = "";
+      $("txNominal").value = "";
+      $("txSubmit").textContent = "Simpan";
+      $("txCancel").hidden = true;
+    }
+
+    function startEdit(row) {
+      store.editingId = row.id;
+      $("txTanggal").value = row.tanggal;
+      $("txJenis").value = row.jenis;
+      fillCategories(row.jenis, row.kategori);
+      $("txKet").value = row.keterangan;
+      $("txNominal").value = Number(row.nominal).toLocaleString("id-ID");
+      $("txSubmit").textContent = "Perbarui";
+      $("txCancel").hidden = false;
+      $("txKet").focus();
+    }
+
+    function render() {
+      const loggedIn = Boolean(store.user);
+      $("loginView").hidden = loggedIn;
+      $("appView").hidden = !loggedIn;
+      if (!loggedIn) return;
+
+      $("userLabel").textContent = store.user.email;
+      const ym = $("monthFilter").value;
+      $("labelIn").textContent = `Pemasukan (${ym})`;
+      $("labelOut").textContent = `Pengeluaran (${ym})`;
+
+      let saldoTotal = 0;
+      let monthIn = 0;
+      let monthOut = 0;
+      const byCat = new Map();
+
+      for (const r of store.rows) {
+        const nom = Number(r.nominal || 0);
+        saldoTotal += r.jenis === "Pemasukan" ? nom : -nom;
+        if (String(r.tanggal).startsWith(ym)) {
+          if (r.jenis === "Pemasukan") {
+            monthIn += nom;
+          } else {
+            monthOut += nom;
+            byCat.set(r.kategori, (byCat.get(r.kategori) || 0) + nom);
+          }
+        }
+      }
+
+      $("valSaldo").textContent = formatRp(saldoTotal);
+      $("valSaldo").classList.toggle("out", saldoTotal < 0);
+      $("valIn").textContent = formatRp(monthIn);
+      $("valOut").textContent = formatRp(monthOut);
+
+      const catBox = $("catList");
+      catBox.innerHTML = "";
+      const sortedCats = [...byCat.entries()].sort((a, b) => b[1] - a[1]);
+      if (!sortedCats.length) {
+        catBox.innerHTML = `<span class="note">Belum ada pengeluaran di bulan ${ym}.</span>`;
+      } else {
+        for (const [cat, total] of sortedCats) {
+          const pct = monthOut ? Math.round((total / monthOut) * 100) : 0;
+          const div = document.createElement("div");
+          div.className = "cat-item";
+          div.innerHTML = `
+            <span>${cat}</span>
+            <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
+            <strong class="num">${formatRp(total)}</strong>
+          `;
+          catBox.appendChild(div);
+        }
+      }
+
+      const monthRows = store.rows.filter((r) => String(r.tanggal).startsWith(ym));
+      const tbody = $("txBody");
+      tbody.innerHTML = "";
+      if (!monthRows.length) {
+        tbody.innerHTML = `<tr><td colspan="7" class="note">Belum ada transaksi di bulan ${ym}.</td></tr>`;
+        return;
+      }
+
+      for (const r of monthRows) {
+        const tr = document.createElement("tr");
+        const cells = [
+          ["", r.tanggal],
+          ["", `<span class="tag ${r.jenis}">${r.jenis}</span>`],
+          ["", r.kategori],
+          ["", r.keterangan],
+          ["", r.dicatat_oleh.split("@")[0]],
+          ["num", formatRp(r.nominal)]
+        ];
+        cells.forEach(([cls, content], idx) => {
+          const td = document.createElement("td");
+          if (cls) td.className = cls;
+          if (idx === 1) td.innerHTML = content;
+          else td.textContent = content;
+          tr.appendChild(td);
+        });
+
+        const tdAct = document.createElement("td");
+        tdAct.className = "row";
+        const bEdit = document.createElement("button");
+        bEdit.type = "button";
+        bEdit.className = "ghost";
+        bEdit.style.padding = "4px 8px";
+        bEdit.style.fontSize = "12px";
+        bEdit.textContent = "Edit";
+        bEdit.addEventListener("click", () => startEdit(r));
+
+        const bDel = document.createElement("button");
+        bDel.type = "button";
+        bDel.className = "danger";
+        bDel.textContent = "Hapus";
+        bDel.addEventListener("click", () => removeRow(r.id));
+
+        tdAct.append(bEdit, bDel);
+        tr.appendChild(tdAct);
+        tbody.appendChild(tr);
+      }
+    }
+
+    async function loadRows() {
+      if (!db || !store.user) return;
+      $("statusMsg").textContent = "Memuat...";
+      const { data, error } = await db
+        .from("transaksi_rumah_tangga")
+        .select("id, tanggal, jenis, kategori, keterangan, nominal, dicatat_oleh")
+        .order("tanggal", { ascending: false })
+        .order("id", { ascending: false });
+
+      if (error) {
+        $("statusMsg").textContent = "Gagal muat: " + error.message;
+        return;
+      }
+      store.rows = data || [];
+      $("statusMsg").textContent = `${store.rows.length} catatan tersinkron.`;
+      render();
+    }
+
+    async function removeRow(id) {
+      if (!confirm("Hapus catatan ini?")) return;
+      const { error } = await db.from("transaksi_rumah_tangga").delete().eq("id", id);
+      if (error) {
+        $("statusMsg").textContent = "Gagal hapus: " + error.message;
+        return;
+      }
+      store.rows = store.rows.filter((x) => x.id !== id);
+      if (store.editingId === id) resetForm();
+      $("statusMsg").textContent = "Catatan dihapus.";
+      render();
+    }
+
+    $("txNominal").addEventListener("input", (e) => {
+      const digits = e.target.value.replace(/\D/g, "");
+      e.target.value = digits ? Number(digits).toLocaleString("id-ID") : "";
+    });
+
+    $("txJenis").addEventListener("change", (e) => fillCategories(e.target.value));
+    $("monthFilter").addEventListener("change", render);
+    $("txCancel").addEventListener("click", resetForm);
+
+    $("txForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!store.user || !db) return;
+      const nominal = parseDigits($("txNominal").value);
+      if (!nominal) {
+        $("statusMsg").textContent = "Nominal harus lebih dari 0.";
+        return;
+      }
+
+      const payload = {
+        tanggal: $("txTanggal").value,
+        jenis: $("txJenis").value,
+        kategori: $("txKategori").value,
+        keterangan: $("txKet").value.trim(),
+        nominal,
+        dicatat_oleh: store.user.email
+      };
+
+      if (store.editingId) {
+        const { data, error } = await db
+          .from("transaksi_rumah_tangga")
+          .update(payload)
+          .eq("id", store.editingId)
+          .select("id, tanggal, jenis, kategori, keterangan, nominal, dicatat_oleh")
+          .single();
+        if (error) {
+          $("statusMsg").textContent = "Gagal ubah: " + error.message;
+          return;
+        }
+        store.rows = store.rows.map((r) => (r.id === store.editingId ? data : r));
+        $("statusMsg").textContent = "Catatan diperbarui.";
+      } else {
+        const { data, error } = await db
+          .from("transaksi_rumah_tangga")
+          .insert(payload)
+          .select("id, tanggal, jenis, kategori, keterangan, nominal, dicatat_oleh")
+          .single();
+        if (error) {
+          $("statusMsg").textContent = "Gagal simpan: " + error.message;
+          return;
+        }
+        store.rows.unshift(data);
+        $("statusMsg").textContent = "Catatan tersimpan.";
+      }
+
+      resetForm();
+      render();
+    });
+
+    $("loginForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!db) {
+        $("loginMsg").textContent = "Library Supabase gagal dimuat.";
+        return;
+      }
+      const { data, error } = await db.auth.signInWithPassword({
+        email: $("email").value.trim(),
+        password: $("password").value
+      });
+      if (error) {
+        $("loginMsg").textContent = "Login gagal: " + error.message;
+        return;
+      }
+      $("password").value = "";
+      $("loginMsg").textContent = "";
+      store.user = data.user;
+      render();
+      await loadRows();
+    });
+
+    $("btnLogout").addEventListener("click", async () => {
+      if (db) await db.auth.signOut();
+      store.user = null;
+      store.rows = [];
+      resetForm();
+      render();
+    });
+
+    const today = new Date().toISOString().slice(0, 10);
+    $("monthFilter").value = today.slice(0, 7);
+    resetForm();
+
+    (async () => {
+      if (!db) {
+        $("loginMsg").textContent = "Library Supabase gagal dimuat.";
+        return;
+      }
+      const { data } = await db.auth.getSession();
+      store.user = data.session?.user || null;
+      render();
+      if (store.user) await loadRows();
+    })();
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("./sw.js");
+    }
+  </script>
+</body>
+</html>
