@@ -81,7 +81,7 @@
     .top {
       background:
         linear-gradient(rgba(22, 35, 44, 0.52), rgba(22, 35, 44, 0.72)),
-        url("header.jpeg") center / cover no-repeat,
+        url("header.jpg") center / cover no-repeat,
         var(--brand);
       color: #fff;
       border-radius: 14px;
@@ -131,17 +131,44 @@
     }
 
     .stat-label { font-size: 12px; color: var(--muted); font-weight: 600; }
-    .stat-val {
+    .stat-row {
       margin-top: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .stat-val {
       font-size: 22px;
       font-weight: 800;
       font-variant-numeric: tabular-nums;
       color: var(--brand);
-      cursor: pointer;
-      user-select: none;
     }
     .stat-val.in { color: var(--in-fg); }
     .stat-val.out { color: var(--out-fg); }
+
+    .eye-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 4px;
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      display: inline-grid;
+      place-items: center;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+    .eye-btn:hover {
+      background: var(--surface-alt);
+      color: var(--ink);
+    }
+    .eye-btn svg {
+      width: 17px;
+      height: 17px;
+      display: block;
+    }
 
     .row {
       display: flex;
@@ -271,7 +298,6 @@
       </div>
       <div class="row">
         <input id="monthFilter" type="month" aria-label="Filter bulan" />
-        <button class="light" type="button" id="btnToggleSaldo">Lihat Saldo</button>
         <button class="light" type="button" id="btnLogout">Keluar</button>
       </div>
     </header>
@@ -279,15 +305,24 @@
     <section class="cards">
       <div class="panel">
         <div class="stat-label">Saldo Kumulatif</div>
-        <div class="stat-val" id="valSaldo" title="Klik untuk tampilkan atau sembunyikan">Rp***</div>
+        <div class="stat-row">
+          <div class="stat-val" id="valSaldo">Rp***</div>
+          <button type="button" class="eye-btn" data-target="valSaldo" aria-label="Tampilkan saldo kumulatif"></button>
+        </div>
       </div>
       <div class="panel">
         <div class="stat-label" id="labelIn">Pemasukan Bulan Ini</div>
-        <div class="stat-val in" id="valIn" title="Klik untuk tampilkan atau sembunyikan">Rp***</div>
+        <div class="stat-row">
+          <div class="stat-val in" id="valIn">Rp***</div>
+          <button type="button" class="eye-btn" data-target="valIn" aria-label="Tampilkan pemasukan"></button>
+        </div>
       </div>
       <div class="panel">
         <div class="stat-label" id="labelOut">Pengeluaran Bulan Ini</div>
-        <div class="stat-val out" id="valOut" title="Klik untuk tampilkan atau sembunyikan">Rp***</div>
+        <div class="stat-row">
+          <div class="stat-val out" id="valOut">Rp***</div>
+          <button type="button" class="eye-btn" data-target="valOut" aria-label="Tampilkan pengeluaran"></button>
+        </div>
       </div>
     </section>
 
@@ -338,6 +373,9 @@
       }
     };
 
+    const EYE_OPEN = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>`;
+    const EYE_OFF = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c6.5 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3.5 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>`;
+
     const db = window.supabase
       ? window.supabase.createClient(CONFIG.supabaseUrl, CONFIG.supabaseKey)
       : null;
@@ -346,13 +384,16 @@
       user: null,
       rows: [],
       editingId: null,
-      showBalances: false
+      visible: {
+        valSaldo: false,
+        valIn: false,
+        valOut: false
+      }
     };
 
     const $ = (id) => document.getElementById(id);
     const parseDigits = (v) => Number(String(v).replace(/\D/g, "")) || 0;
     const formatRp = (n) => (n < 0 ? "-Rp" : "Rp") + Math.abs(Number(n)).toLocaleString("id-ID");
-    const maskRp = (n) => (store.showBalances ? formatRp(n) : "Rp***");
 
     function fillCategories(jenis, selected) {
       const list = CONFIG.categories[jenis] || ["Lainnya"];
@@ -381,11 +422,6 @@
       $("txSubmit").textContent = "Perbarui";
       $("txCancel").hidden = false;
       $("txKet").focus();
-    }
-
-    function toggleBalances() {
-      store.showBalances = !store.showBalances;
-      render();
     }
 
     function render() {
@@ -417,11 +453,18 @@
         }
       }
 
-      $("valSaldo").textContent = maskRp(saldoTotal);
-      $("valSaldo").classList.toggle("out", store.showBalances && saldoTotal < 0);
-      $("valIn").textContent = maskRp(monthIn);
-      $("valOut").textContent = maskRp(monthOut);
-      $("btnToggleSaldo").textContent = store.showBalances ? "Sembunyikan Saldo" : "Lihat Saldo";
+      $("valSaldo").textContent = store.visible.valSaldo ? formatRp(saldoTotal) : "Rp***";
+      $("valSaldo").classList.toggle("out", store.visible.valSaldo && saldoTotal < 0);
+      $("valIn").textContent = store.visible.valIn ? formatRp(monthIn) : "Rp***";
+      $("valOut").textContent = store.visible.valOut ? formatRp(monthOut) : "Rp***";
+
+      document.querySelectorAll(".eye-btn").forEach((btn) => {
+        const key = btn.dataset.target;
+        const shown = Boolean(store.visible[key]);
+        btn.innerHTML = shown ? EYE_OFF : EYE_OPEN;
+        btn.setAttribute("aria-pressed", String(shown));
+        btn.title = shown ? "Sembunyikan" : "Tampilkan";
+      });
 
       const catBox = $("catList");
       catBox.innerHTML = "";
@@ -521,10 +564,13 @@
       render();
     }
 
-    ["valSaldo", "valIn", "valOut"].forEach((id) => {
-      $(id).addEventListener("click", toggleBalances);
+    document.querySelectorAll(".eye-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.target;
+        store.visible[key] = !store.visible[key];
+        render();
+      });
     });
-    $("btnToggleSaldo").addEventListener("click", toggleBalances);
 
     $("txNominal").addEventListener("input", (e) => {
       const digits = e.target.value.replace(/\D/g, "");
@@ -609,7 +655,7 @@
       if (db) await db.auth.signOut();
       store.user = null;
       store.rows = [];
-      store.showBalances = false;
+      store.visible = { valSaldo: false, valIn: false, valOut: false };
       resetForm();
       render();
     });
