@@ -81,7 +81,7 @@
     .top {
       background:
         linear-gradient(rgba(22, 35, 44, 0.52), rgba(22, 35, 44, 0.72)),
-        url("header.jpeg") center / cover no-repeat,
+        url("header.jpg") center / cover no-repeat,
         var(--brand);
       color: #fff;
       border-radius: 14px;
@@ -229,6 +229,22 @@
       border-radius: 999px;
     }
 
+    .table-tools {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .table-tools select,
+    .table-tools button {
+      padding: 6px 10px;
+      font-size: 13px;
+    }
+
     .table-wrap {
       padding: 0;
       overflow-x: auto;
@@ -248,6 +264,17 @@
     }
 
     th { background: var(--surface-alt); color: var(--brand); }
+    .sort-btn {
+      background: transparent;
+      border: none;
+      color: var(--brand);
+      font-weight: 700;
+      padding: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+    }
     .num { text-align: right; font-variant-numeric: tabular-nums; }
 
     .tag {
@@ -346,12 +373,25 @@
     </section>
 
     <section class="panel table-wrap">
+      <div class="table-tools">
+        <div class="row">
+          <select id="catFilter" aria-label="Filter kategori">
+            <option value="">Semua Kategori</option>
+          </select>
+          <button type="button" class="ghost" id="btnSortKat">Urut Kategori: Tanggal</button>
+        </div>
+        <span class="note" id="tableCount"></span>
+      </div>
       <table>
         <thead>
           <tr>
             <th>Tanggal</th>
             <th>Jenis</th>
-            <th>Kategori</th>
+            <th>
+              <button type="button" class="sort-btn" id="thSortKat">
+                Kategori <span id="sortArrow">↕</span>
+              </button>
+            </th>
             <th>Keterangan</th>
             <th>Dicatat</th>
             <th class="num">Nominal</th>
@@ -368,7 +408,7 @@
       supabaseUrl: "https://evxvcnsmybvngemkrtxb.supabase.co",
       supabaseKey: "sb_publishable_AHYOKdVk5_KdRb-eJy-qcg_pQaPaQFw",
       categories: {
-        Pemasukan: ["Gaji", "Tunjangan", "Usaha / Sampingan", "Lainnya"],
+        Pemasukan: ["Gaji", "Tunjangan", "Amplop Pernikahan", "Usaha / Sampingan", "Lainnya"],
         Pengeluaran: ["Makan & Dapur", "Tagihan & Listrik", "Transport", "Rumah Tangga", "Tabungan / Investasi", "Hiburan & Olahraga", "Lainnya"]
       }
     };
@@ -384,6 +424,8 @@
       user: null,
       rows: [],
       editingId: null,
+      catFilter: "",
+      catSort: "none",
       visible: {
         valSaldo: false,
         valIn: false,
@@ -399,6 +441,28 @@
       const list = CONFIG.categories[jenis] || ["Lainnya"];
       $("txKategori").innerHTML = list.map((c) => `<option value="${c}">${c}</option>`).join("");
       if (selected && list.includes(selected)) $("txKategori").value = selected;
+    }
+
+    function fillCategoryFilter() {
+      const select = $("catFilter");
+      const current = store.catFilter;
+      const preset = [
+        ...CONFIG.categories.Pemasukan,
+        ...CONFIG.categories.Pengeluaran
+      ];
+      const fromRows = store.rows.map((r) => r.kategori).filter(Boolean);
+      const unique = [...new Set([...preset, ...fromRows])];
+      select.innerHTML =
+        `<option value="">Semua Kategori</option>` +
+        unique.map((c) => `<option value="${c}">${c}</option>`).join("");
+      select.value = unique.includes(current) ? current : "";
+      store.catFilter = select.value;
+    }
+
+    function cycleCategorySort() {
+      const order = ["none", "asc", "desc"];
+      store.catSort = order[(order.indexOf(store.catSort) + 1) % order.length];
+      render();
     }
 
     function resetForm() {
@@ -485,11 +549,36 @@
         }
       }
 
-      const monthRows = store.rows.filter((r) => String(r.tanggal).startsWith(ym));
+      fillCategoryFilter();
+      const sortLabels = {
+        none: ["Urut Kategori: Tanggal", "↕"],
+        asc: ["Urut Kategori: A–Z", "↑"],
+        desc: ["Urut Kategori: Z–A", "↓"]
+      };
+      $("btnSortKat").textContent = sortLabels[store.catSort][0];
+      $("sortArrow").textContent = sortLabels[store.catSort][1];
+
+      let monthRows = store.rows.filter((r) => String(r.tanggal).startsWith(ym));
+      if (store.catFilter) {
+        monthRows = monthRows.filter((r) => r.kategori === store.catFilter);
+      }
+      if (store.catSort !== "none") {
+        const dir = store.catSort === "asc" ? 1 : -1;
+        monthRows = [...monthRows].sort((a, b) => {
+          const cmpCat = String(a.kategori).localeCompare(String(b.kategori), "id");
+          if (cmpCat !== 0) return cmpCat * dir;
+          const cmpJenis = String(a.jenis).localeCompare(String(b.jenis), "id");
+          if (cmpJenis !== 0) return cmpJenis;
+          return String(b.tanggal).localeCompare(String(a.tanggal)) || b.id - a.id;
+        });
+      }
+
+      $("tableCount").textContent = `${monthRows.length} baris ditampilkan`;
+
       const tbody = $("txBody");
       tbody.innerHTML = "";
       if (!monthRows.length) {
-        tbody.innerHTML = `<tr><td colspan="7" class="note">Belum ada transaksi di bulan ${ym}.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="7" class="note">Belum ada transaksi yang cocok di bulan ${ym}.</td></tr>`;
         return;
       }
 
@@ -571,6 +660,13 @@
         render();
       });
     });
+
+    $("catFilter").addEventListener("change", (e) => {
+      store.catFilter = e.target.value;
+      render();
+    });
+    $("btnSortKat").addEventListener("click", cycleCategorySort);
+    $("thSortKat").addEventListener("click", cycleCategorySort);
 
     $("txNominal").addEventListener("input", (e) => {
       const digits = e.target.value.replace(/\D/g, "");
@@ -655,6 +751,8 @@
       if (db) await db.auth.signOut();
       store.user = null;
       store.rows = [];
+      store.catFilter = "";
+      store.catSort = "none";
       store.visible = { valSaldo: false, valIn: false, valOut: false };
       resetForm();
       render();
