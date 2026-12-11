@@ -405,7 +405,6 @@
       </div>
       <div class="row">
         <input id="monthFilter" type="month" aria-label="Filter bulan" />
-        <button class="light" type="button" id="btnOpenViz">Visualisasi</button>
         <button class="light" type="button" id="btnLogout">Keluar</button>
       </div>
     </header>
@@ -461,6 +460,7 @@
               <option value="">Semua Kategori</option>
             </select>
             <button type="button" class="ghost" id="btnSortKat">Urut Kategori: Tanggal</button>
+            <button type="button" class="ghost" id="btnOpenViz">Tampilkan Grafik</button>
           </div>
           <div class="row">
             <span class="note" id="tableCount"></span>
@@ -704,7 +704,6 @@
       const isViz = store.view === "viz";
       $("mainContent").hidden = isViz;
       $("vizView").hidden = !isViz;
-      $("btnOpenViz").hidden = isViz;
 
       $("userLabel").textContent = store.user.email;
       const ym = $("monthFilter").value;
