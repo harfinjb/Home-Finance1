@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="apple-touch-icon" href="icon-192.png" />
-  <title>Keuangan Rumah Tangga</title>
+  <title>Household Finance</title>
   <meta name="theme-color" content="#1f3a4d" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
@@ -199,6 +199,44 @@
     .tag.Pemasukan { background: var(--in-bg); color: var(--in-fg); }
     .tag.Pengeluaran { background: var(--out-bg); color: var(--out-fg); }
 
+    .foto-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    .foto-card {
+      margin: 0;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      overflow: hidden;
+      background: var(--surface);
+      display: grid;
+    }
+
+    .foto-card img {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      object-fit: cover;
+      display: block;
+    }
+
+    .foto-cap {
+      padding: 6px 8px;
+      font-size: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .foto-cap span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
     [hidden] { display: none !important; }
 
     @media (max-width: 640px) {
@@ -290,18 +328,29 @@
         <tbody id="txBody"></tbody>
       </table>
     </section>
+
+    <section class="panel" id="bagianFoto">
+      <div class="stat-label" style="margin-bottom:8px">Foto Keluarga</div>
+      <form class="row stack-mobile" id="formFoto">
+        <input id="inputFileFoto" type="file" accept="image/*" required />
+        <input id="inputKetFoto" class="grow" type="text" placeholder="Keterangan singkat (opsional)" />
+        <button type="submit">Unggah</button>
+        <span class="note" id="statusFoto"></span>
+      </form>
+      <div class="foto-grid" id="galeriFoto"></div>
+    </section>
   </main>
 
   <script>
-   const CONFIG = {
-    supabaseUrl: "https://evxvcnsmybvngemkrtxb.supabase.co",
-    supabaseKey: "sb_publishable_AHYOKdVk5_KdRb-eJy-qcg_pQaPaQFw",
-    categories: {
-      Pemasukan: ["Gaji", "Tunjangan", "Usaha / Sampingan", "Lainnya"],
-      Pengeluaran: ["Makan & Dapur", "Tagihan & Listrik", "Transport", "Rumah Tangga", "Tabungan / Investasi", "Hiburan & Olahraga", "Lainnya"]
-  }
-};
-  
+    const CONFIG = {
+      supabaseUrl: "https://evxvcnsmybvngemkrtxb.supabase.co",
+      supabaseKey: "sb_publishable_AHYOKdVk5_KdRb-eJy-qcg_pQaPaQFw",
+      fotoBucket: "foto-keluarga",
+      categories: {
+        Pemasukan: ["Gaji", "Tunjangan", "Usaha / Sampingan", "Lainnya"],
+        Pengeluaran: ["Makan & Dapur", "Tagihan & Listrik", "Transport", "Rumah Tangga", "Tabungan / Investasi", "Hiburan & Olahraga", "Lainnya"]
+      }
+    };
 
     const db = window.supabase
       ? window.supabase.createClient(CONFIG.supabaseUrl, CONFIG.supabaseKey)
@@ -465,6 +514,70 @@
       render();
     }
 
+    async function muatFoto() {
+      const galeri = $("galeriFoto");
+      if (!galeri || !db || !store.user) return;
+      galeri.innerHTML = "";
+
+      const { data: rows, error } = await db
+        .from("foto_rumah_tangga")
+        .select("id, storage_path, keterangan, diunggah_oleh, created_at")
+        .order("created_at", { ascending: false });
+
+      if (error) {
+        $("statusFoto").textContent = "Gagal muat foto: " + error.message;
+        return;
+      }
+      if (!rows || !rows.length) {
+        galeri.innerHTML = `<span class="note">Belum ada foto tersimpan.</span>`;
+        return;
+      }
+
+      for (const row of rows) {
+        const { data: signed } = await db.storage
+          .from(CONFIG.fotoBucket)
+          .createSignedUrl(row.storage_path, 3600);
+        if (!signed || !signed.signedUrl) continue;
+
+        const kartu = document.createElement("figure");
+        kartu.className = "foto-card";
+
+        const img = document.createElement("img");
+        img.src = signed.signedUrl;
+        img.alt = row.keterangan || "Foto keluarga";
+        img.loading = "lazy";
+
+        const cap = document.createElement("figcaption");
+        cap.className = "foto-cap";
+
+        const span = document.createElement("span");
+        span.textContent = row.keterangan || row.diunggah_oleh.split("@")[0];
+
+        const bDel = document.createElement("button");
+        bDel.type = "button";
+        bDel.className = "danger";
+        bDel.textContent = "Hapus";
+        bDel.addEventListener("click", async () => {
+          if (!confirm("Hapus foto ini?")) return;
+          await db.storage.from(CONFIG.fotoBucket).remove([row.storage_path]);
+          const { error: delErr } = await db
+            .from("foto_rumah_tangga")
+            .delete()
+            .eq("id", row.id);
+          if (delErr) {
+            $("statusFoto").textContent = "Gagal hapus: " + delErr.message;
+            return;
+          }
+          $("statusFoto").textContent = "Foto dihapus.";
+          muatFoto();
+        });
+
+        cap.append(span, bDel);
+        kartu.append(img, cap);
+        galeri.appendChild(kartu);
+      }
+    }
+
     async function removeRow(id) {
       if (!confirm("Hapus catatan ini?")) return;
       const { error } = await db.from("transaksi_rumah_tangga").delete().eq("id", id);
@@ -536,6 +649,43 @@
       render();
     });
 
+    $("formFoto").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!store.user || !db) return;
+      const file = $("inputFileFoto").files[0];
+      if (!file) return;
+
+      $("statusFoto").textContent = "Mengunggah...";
+      const ext = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "");
+      const path = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+
+      const { error: upErr } = await db.storage
+        .from(CONFIG.fotoBucket)
+        .upload(path, file, { contentType: file.type || "image/jpeg", upsert: false });
+
+      if (upErr) {
+        $("statusFoto").textContent = "Gagal unggah: " + upErr.message;
+        return;
+      }
+
+      const { error: dbErr } = await db.from("foto_rumah_tangga").insert({
+        storage_path: path,
+        keterangan: $("inputKetFoto").value.trim(),
+        diunggah_oleh: store.user.email
+      });
+
+      if (dbErr) {
+        await db.storage.from(CONFIG.fotoBucket).remove([path]);
+        $("statusFoto").textContent = "Gagal simpan metadata: " + dbErr.message;
+        return;
+      }
+
+      $("inputFileFoto").value = "";
+      $("inputKetFoto").value = "";
+      $("statusFoto").textContent = "Tersimpan.";
+      await muatFoto();
+    });
+
     $("loginForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       if (!db) {
@@ -554,13 +704,15 @@
       $("loginMsg").textContent = "";
       store.user = data.user;
       render();
-      await loadRows();
+      await Promise.all([loadRows(), muatFoto()]);
     });
 
     $("btnLogout").addEventListener("click", async () => {
       if (db) await db.auth.signOut();
       store.user = null;
       store.rows = [];
+      $("galeriFoto").innerHTML = "";
+      $("statusFoto").textContent = "";
       resetForm();
       render();
     });
@@ -577,8 +729,12 @@
       const { data } = await db.auth.getSession();
       store.user = data.session?.user || null;
       render();
-      if (store.user) await loadRows();
+      if (store.user) await Promise.all([loadRows(), muatFoto()]);
     })();
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("./sw.js");
+    }
   </script>
 </body>
 </html>
