@@ -711,6 +711,8 @@
       }
     };
 
+    const budgetTimers = new Map();
+
     const $ = (id) => document.getElementById(id);
     const parseDigits = (v) => Number(String(v).replace(/\D/g, "")) || 0;
     const formatRp = (n) => (n < 0 ? "-Rp" : "Rp") + Math.abs(Number(n)).toLocaleString("id-ID");
@@ -794,53 +796,44 @@
       renderCol("Pemasukan", "catMgrIn");
     }
 
-    function budgetStorageKey() {
-      const email = store.user?.email || "default";
-      return `hf_budgets_${email}`;
+    async function loadBudgets() {
+      if (!db || !store.user) return;
+      const { data, error } = await db
+        .from("budget_rumah_tangga")
+        .select("kategori, nominal");
+
+      if (error) {
+        $("budgetMonthLabel").textContent = "Gagal muat budget: " + error.message;
+        return;
+      }
+
+      store.budgets = {};
+      for (const row of data || []) {
+        store.budgets[row.kategori] = Number(row.nominal || 0);
+      }
     }
 
-    const budgetTimers = new Map();
+    function saveBudgetCategory(kategori, nominal) {
+      clearTimeout(budgetTimers.get(kategori));
+      const timer = setTimeout(async () => {
+        if (!db || !store.user) return;
+        const { error } = await db
+          .from("budget_rumah_tangga")
+          .upsert(
+            {
+              kategori,
+              nominal: Number(nominal || 0),
+              updated_at: new Date().toISOString()
+            },
+            { onConflict: "kategori" }
+          );
 
-async function loadBudgets() {
-  if (!db || !store.user) return;
-  const { data, error } = await db
-    .from("budget_rumah_tangga")
-    .select("kategori, nominal");
-
-  if (error) {
-    $("budgetMonthLabel").textContent = "Gagal muat budget: " + error.message;
-    return;
-  }
-
-  store.budgets = {};
-  for (const row of data || []) {
-    store.budgets[row.kategori] = Number(row.nominal || 0);
-  }
-}
-
-  const budgetTimers = new Map();
-
-  function saveBudgetCategory(kategori, nominal) {
-    clearTimeout(budgetTimers.get(kategori));
-    const timer = setTimeout(async () => {
-    if (!db || !store.user) return;
-    const { error } = await db
-      .from("budget_rumah_tangga")
-      .upsert(
-        {
-          kategori,
-          nominal: Number(nominal || 0),
-          updated_at: new Date().toISOString()
-        },
-        { onConflict: "kategori" }
-      );
-
-    if (error) {
-      $("budgetMonthLabel").textContent = "Gagal simpan budget: " + error.message;
+        if (error) {
+          $("budgetMonthLabel").textContent = "Gagal simpan budget: " + error.message;
+        }
+      }, 400);
+      budgetTimers.set(kategori, timer);
     }
-  }, 400);
-  budgetTimers.set(kategori, timer);
-}
 
     function budgetColor(pct) {
       const clamped = Math.max(0, Math.min(pct, 100));
@@ -881,7 +874,7 @@ async function loadBudgets() {
 
     function renderBudget() {
       const ym = $("monthFilter").value || new Date().toISOString().slice(0, 7);
-      $("budgetMonthLabel").textContent = `Periode: ${ym} (tersimpan otomatis di perangkat ini)`;
+      $("budgetMonthLabel").textContent = `Periode: ${ym} (tersinkron lewat Supabase)`;
 
       const spentByCat = new Map();
       for (const r of store.rows) {
@@ -930,7 +923,7 @@ async function loadBudgets() {
           const val = digits ? Number(digits) : 0;
           e.target.value = val ? val.toLocaleString("id-ID") : "";
           store.budgets[cat] = val;
-          saveBudgets();
+          saveBudgetCategory(cat, val);
           updateBudgetCard(item, spent, val);
         });
 
@@ -1342,9 +1335,11 @@ async function loadBudgets() {
       store.view = "main";
       render();
     });
-    $("btnOpenBudget").addEventListener("click", () => {
+    $("btnOpenBudget").addEventListener("click", async () => {
       store.view = "budget";
       render();
+      await loadBudgets();
+      if (store.view === "budget") renderBudget();
     });
     $("btnBackFromBudget").addEventListener("click", () => {
       store.view = "main";
@@ -1479,7 +1474,7 @@ async function loadBudgets() {
       $("loginMsg").textContent = "";
       store.user = data.user;
       loadCategories();
-      loadBudgets();
+      await loadBudgets();
       fillCategories($("txJenis").value);
       render();
       await loadRows();
@@ -1487,6 +1482,8 @@ async function loadBudgets() {
 
     $("btnLogout").addEventListener("click", async () => {
       if (db) await db.auth.signOut();
+      budgetTimers.forEach((timer) => clearTimeout(timer));
+      budgetTimers.clear();
       store.user = null;
       store.rows = [];
       store.budgets = {};
@@ -1513,7 +1510,7 @@ async function loadBudgets() {
       store.user = data.session?.user || null;
       if (store.user) {
         loadCategories();
-        loadBudgets();
+        await loadBudgets();
         fillCategories($("txJenis").value);
       }
       render();
