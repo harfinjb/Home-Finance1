@@ -799,22 +799,48 @@
       return `hf_budgets_${email}`;
     }
 
-    function loadBudgets() {
-      try {
-        const raw = localStorage.getItem(budgetStorageKey());
-        store.budgets = raw ? JSON.parse(raw) : {};
-      } catch {
-        store.budgets = {};
-      }
-    }
+    const budgetTimers = new Map();
 
-    function saveBudgets() {
-      try {
-        localStorage.setItem(budgetStorageKey(), JSON.stringify(store.budgets));
-      } catch {
-        // Abaikan jika penyimpanan browser penuh / diblokir
-      }
+async function loadBudgets() {
+  if (!db || !store.user) return;
+  const { data, error } = await db
+    .from("budget_rumah_tangga")
+    .select("kategori, nominal");
+
+  if (error) {
+    $("budgetMonthLabel").textContent = "Gagal muat budget: " + error.message;
+    return;
+  }
+
+  store.budgets = {};
+  for (const row of data || []) {
+    store.budgets[row.kategori] = Number(row.nominal || 0);
+  }
+}
+
+  const budgetTimers = new Map();
+
+  function saveBudgetCategory(kategori, nominal) {
+    clearTimeout(budgetTimers.get(kategori));
+    const timer = setTimeout(async () => {
+    if (!db || !store.user) return;
+    const { error } = await db
+      .from("budget_rumah_tangga")
+      .upsert(
+        {
+          kategori,
+          nominal: Number(nominal || 0),
+          updated_at: new Date().toISOString()
+        },
+        { onConflict: "kategori" }
+      );
+
+    if (error) {
+      $("budgetMonthLabel").textContent = "Gagal simpan budget: " + error.message;
     }
+  }, 400);
+  budgetTimers.set(kategori, timer);
+}
 
     function budgetColor(pct) {
       const clamped = Math.max(0, Math.min(pct, 100));
