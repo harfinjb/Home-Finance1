@@ -83,7 +83,7 @@
     .top {
       background:
         linear-gradient(rgba(22, 35, 44, 0.52), rgba(22, 35, 44, 0.72)),
-        url("header.jpeg") center / cover no-repeat,
+        url("header.jpg") center / cover no-repeat,
         var(--brand);
       color: #fff;
       border-radius: 14px;
@@ -235,10 +235,35 @@
       transition: width 0.2s ease, background-color 0.2s ease;
     }
 
+    .budget-summary {
+      margin-top: 14px;
+      padding: 12px 14px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--surface-alt);
+      display: grid;
+      gap: 8px;
+    }
+
+    .budget-summary-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .budget-summary-val {
+      font-size: 20px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      color: var(--brand);
+    }
+
     .budget-list {
       display: grid;
       gap: 12px;
-      margin-top: 14px;
+      margin-top: 12px;
     }
 
     .budget-item {
@@ -285,6 +310,10 @@
       border-radius: 999px;
       background: var(--surface-alt);
       overflow: hidden;
+    }
+
+    .budget-summary .budget-track {
+      background: var(--surface);
     }
 
     .budget-fill {
@@ -639,6 +668,19 @@
         </div>
         <button type="button" class="ghost" id="btnBackFromBudget">Kembali</button>
       </div>
+      <div class="budget-summary" id="budgetSummary">
+        <div class="budget-summary-top">
+          <span class="stat-label">Total Budget</span>
+          <span class="budget-summary-val" id="totalBudgetVal">Rp0</span>
+        </div>
+        <div class="budget-track">
+          <div class="budget-fill" id="totalBudgetFill"></div>
+        </div>
+        <div class="budget-meta">
+          <span id="totalBudgetStatus">-</span>
+          <span class="budget-pct" id="totalBudgetPct">0%</span>
+        </div>
+      </div>
       <div class="budget-list" id="budgetList"></div>
     </section>
 
@@ -926,6 +968,41 @@
         : `Terpakai ${formatRp(spent)} dari ${formatRp(budget)} (lebih ${formatRp(Math.abs(diff))})`;
     }
 
+    function updateBudgetSummary(categories, spentByCat) {
+      let totalBudget = 0;
+      let totalSpent = 0;
+      for (const cat of categories) {
+        totalBudget += Number(store.budgets[cat] || 0);
+        totalSpent += spentByCat.get(cat) || 0;
+      }
+
+      $("totalBudgetVal").textContent = formatRp(totalBudget);
+      const fill = $("totalBudgetFill");
+      const status = $("totalBudgetStatus");
+      const pctEl = $("totalBudgetPct");
+
+      if (totalBudget <= 0) {
+        fill.style.width = "0%";
+        fill.style.backgroundColor = "#b7c7d3";
+        status.textContent = `Total terpakai ${formatRp(totalSpent)} · Total budget belum diatur`;
+        pctEl.textContent = "0%";
+        pctEl.style.color = "var(--muted)";
+        return;
+      }
+
+      const rawPct = (totalSpent / totalBudget) * 100;
+      const color = budgetColor(rawPct);
+      fill.style.width = `${Math.min(rawPct, 100)}%`;
+      fill.style.backgroundColor = color;
+      pctEl.textContent = formatPct(rawPct);
+      pctEl.style.color = color;
+
+      const diff = totalBudget - totalSpent;
+      status.textContent = diff >= 0
+        ? `Total terpakai ${formatRp(totalSpent)} (sisa ${formatRp(diff)})`
+        : `Total terpakai ${formatRp(totalSpent)} (lebih ${formatRp(Math.abs(diff))})`;
+    }
+
     function renderBudget() {
       const ym = $("monthFilter").value || new Date().toISOString().slice(0, 7);
       if (store.budgetStatusTone === "err") {
@@ -944,6 +1021,8 @@
       const categories = [
         ...new Set([...store.categories.Pengeluaran, ...spentByCat.keys()])
       ];
+
+      updateBudgetSummary(categories, spentByCat);
 
       const box = $("budgetList");
       box.innerHTML = "";
@@ -983,6 +1062,7 @@
           store.budgets[cat] = val;
           saveBudgetCategory(cat, val);
           updateBudgetCard(item, spent, val);
+          updateBudgetSummary(categories, spentByCat);
         });
 
         input.addEventListener("blur", () => {
