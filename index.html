@@ -83,7 +83,7 @@
     .top {
       background:
         linear-gradient(rgba(22, 35, 44, 0.52), rgba(22, 35, 44, 0.72)),
-        url("header.jpeg") center / cover no-repeat,
+        url("header.jpg") center / cover no-repeat,
         var(--brand);
       color: #fff;
       border-radius: 14px;
@@ -644,7 +644,7 @@
       <div class="viz-head">
         <div>
           <h2>Kelola Kategori</h2>
-          <div class="note">Tambah atau hapus kategori pemasukan dan pengeluaran (tersimpan otomatis di perangkat ini).</div>
+          <div class="note">Tambah atau hapus kategori pemasukan dan pengeluaran (tersinkron lewat Supabase).</div>
         </div>
         <button type="button" class="ghost" id="btnBackFromCategories">Kembali</button>
       </div>
@@ -718,40 +718,45 @@
     const formatRp = (n) => (n < 0 ? "-Rp" : "Rp") + Math.abs(Number(n)).toLocaleString("id-ID");
     const formatPct = (n) => Number(n.toFixed(1)).toLocaleString("id-ID") + "%";
 
-    function categoriesStorageKey() {
-      const email = store.user?.email || "default";
-      return `hf_categories_${email}`;
-    }
+    async function loadCategories() {
+      if (!db || !store.user) return;
+      const { data, error } = await db
+        .from("kategori_rumah_tangga")
+        .select("jenis, nama")
+        .order("created_at", { ascending: true })
+        .order("nama", { ascending: true });
 
-    function loadCategories() {
-      try {
-        const raw = localStorage.getItem(categoriesStorageKey());
-        if (!raw) {
-          store.categories = cloneDefaultCategories();
-          return;
-        }
-        const parsed = JSON.parse(raw);
-        const pem = Array.isArray(parsed?.Pemasukan) && parsed.Pemasukan.length
-          ? parsed.Pemasukan.map((x) => String(x).trim()).filter(Boolean)
-          : [...CONFIG.categories.Pemasukan];
-        const peng = Array.isArray(parsed?.Pengeluaran) && parsed.Pengeluaran.length
-          ? parsed.Pengeluaran.map((x) => String(x).trim()).filter(Boolean)
-          : [...CONFIG.categories.Pengeluaran];
-        store.categories = {
-          Pemasukan: [...new Set(pem)],
-          Pengeluaran: [...new Set(peng)]
-        };
-      } catch {
-        store.categories = cloneDefaultCategories();
+      if (error) {
+        $("catMgrMsg").textContent = "Gagal muat kategori: " + error.message;
+        return;
       }
-    }
 
-    function saveCategories() {
-      try {
-        localStorage.setItem(categoriesStorageKey(), JSON.stringify(store.categories));
-      } catch {
-        // Abaikan jika penyimpanan browser penuh / diblokir
+      if (!data || !data.length) {
+        const defaults = cloneDefaultCategories();
+        const seedRows = [
+          ...defaults.Pemasukan.map((nama) => ({ jenis: "Pemasukan", nama })),
+          ...defaults.Pengeluaran.map((nama) => ({ jenis: "Pengeluaran", nama }))
+        ];
+        await db
+          .from("kategori_rumah_tangga")
+          .upsert(seedRows, { onConflict: "jenis,nama", ignoreDuplicates: true });
+        store.categories = defaults;
+        return;
       }
+
+      const pem = [];
+      const peng = [];
+      for (const row of data) {
+        const nama = String(row.nama || "").trim();
+        if (!nama) continue;
+        if (row.jenis === "Pemasukan" && !pem.includes(nama)) pem.push(nama);
+        if (row.jenis === "Pengeluaran" && !peng.includes(nama)) peng.push(nama);
+      }
+
+      store.categories = {
+        Pemasukan: pem.length ? pem : [...CONFIG.categories.Pemasukan],
+        Pengeluaran: peng.length ? peng : [...CONFIG.categories.Pengeluaran]
+      };
     }
 
     function renderCategoryManager() {
@@ -774,14 +779,22 @@
           btnDel.type = "button";
           btnDel.className = "danger";
           btnDel.textContent = "Hapus";
-          btnDel.addEventListener("click", () => {
+          btnDel.addEventListener("click", async () => {
             if (store.categories[jenis].length <= 1) {
               $("catMgrMsg").textContent = `Minimal harus tersisa 1 kategori ${jenis}.`;
               return;
             }
             if (!confirm(`Hapus kategori "${name}" dari ${jenis}? Transaksi lama tidak ikut terhapus.`)) return;
+            const { error } = await db
+              .from("kategori_rumah_tangga")
+              .delete()
+              .eq("jenis", jenis)
+              .eq("nama", name);
+            if (error) {
+              $("catMgrMsg").textContent = "Gagal hapus kategori: " + error.message;
+              return;
+            }
             store.categories[jenis] = store.categories[jenis].filter((c) => c !== name);
-            saveCategories();
             fillCategories($("txJenis").value, $("txKategori").value);
             $("catMgrMsg").textContent = `Kategori "${name}" dihapus.`;
             renderCategoryManager();
@@ -1338,25 +1351,29 @@
     $("btnOpenBudget").addEventListener("click", async () => {
       store.view = "budget";
       render();
-      await loadBudgets();
+      await Promise.all([loadCategories(), loadBudgets()]);
       if (store.view === "budget") renderBudget();
     });
     $("btnBackFromBudget").addEventListener("click", () => {
       store.view = "main";
       render();
     });
-    $("btnOpenCategories").addEventListener("click", () => {
+    $("btnOpenCategories").addEventListener("click", async () => {
       $("catMgrMsg").textContent = "";
       store.view = "categories";
       render();
+      await loadCategories();
+      fillCategories($("txJenis").value, $("txKategori").value);
+      if (store.view === "categories") renderCategoryManager();
     });
     $("btnBackFromCategories").addEventListener("click", () => {
       store.view = "main";
       render();
     });
 
-    $("addCatForm").addEventListener("submit", (e) => {
+    $("addCatForm").addEventListener("submit", async (e) => {
       e.preventDefault();
+      if (!db || !store.user) return;
       const jenis = $("newCatJenis").value;
       const name = $("newCatName").value.trim().replace(/\s+/g, " ");
       if (!name) return;
@@ -1368,8 +1385,15 @@
         return;
       }
 
+      const { error } = await db
+        .from("kategori_rumah_tangga")
+        .insert({ jenis, nama: name });
+      if (error) {
+        $("catMgrMsg").textContent = "Gagal tambah kategori: " + error.message;
+        return;
+      }
+
       store.categories[jenis] = [...list, name];
-      saveCategories();
       fillCategories($("txJenis").value, $("txKategori").value);
       $("newCatName").value = "";
       $("catMgrMsg").textContent = `Kategori "${name}" ditambahkan ke ${jenis}.`;
@@ -1473,8 +1497,7 @@
       $("password").value = "";
       $("loginMsg").textContent = "";
       store.user = data.user;
-      loadCategories();
-      await loadBudgets();
+      await Promise.all([loadCategories(), loadBudgets()]);
       fillCategories($("txJenis").value);
       render();
       await loadRows();
@@ -1509,8 +1532,7 @@
       const { data } = await db.auth.getSession();
       store.user = data.session?.user || null;
       if (store.user) {
-        loadCategories();
-        await loadBudgets();
+        await Promise.all([loadCategories(), loadBudgets()]);
         fillCategories($("txJenis").value);
       }
       render();
