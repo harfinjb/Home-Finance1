@@ -83,7 +83,7 @@
     .top {
       background:
         linear-gradient(rgba(22, 35, 44, 0.52), rgba(22, 35, 44, 0.72)),
-        url("header.jpeg") center / cover no-repeat,
+        url("header.jpg") center / cover no-repeat,
         var(--brand);
       color: #fff;
       border-radius: 14px;
@@ -306,6 +306,41 @@
       font-weight: 800;
     }
 
+    .cat-mgr-grid {
+      margin-top: 14px;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .cat-mgr-col {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 12px;
+      background: var(--bg);
+      display: grid;
+      align-content: start;
+      gap: 10px;
+    }
+
+    .cat-mgr-items {
+      display: grid;
+      gap: 6px;
+    }
+
+    .cat-mgr-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 10px;
+      border-radius: 8px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      font-size: 13px;
+      font-weight: 600;
+    }
+
     .table-tools {
       padding: 10px 12px;
       border-bottom: 1px solid var(--line);
@@ -446,6 +481,7 @@
       .app { padding: 10px; }
       .cards { grid-template-columns: 1fr; }
       .viz-body { grid-template-columns: 1fr; }
+      .cat-mgr-grid { grid-template-columns: 1fr; }
       .cat-item { grid-template-columns: 1fr auto; }
       .cat-item .bar-track { grid-column: 1 / -1; }
       .stack-mobile input,
@@ -536,6 +572,7 @@
             <button type="button" class="ghost" id="btnSortKat">Urut Kategori: Tanggal</button>
             <button type="button" class="ghost" id="btnOpenViz">Tampilkan Grafik</button>
             <button type="button" class="ghost" id="btnOpenBudget">Budget</button>
+            <button type="button" class="ghost" id="btnOpenCategories">Kategori</button>
           </div>
           <div class="row">
             <span class="note" id="tableCount"></span>
@@ -602,6 +639,35 @@
       </div>
       <div class="budget-list" id="budgetList"></div>
     </section>
+
+    <section class="panel" id="categoryView" hidden>
+      <div class="viz-head">
+        <div>
+          <h2>Kelola Kategori</h2>
+          <div class="note">Tambah atau hapus kategori pemasukan dan pengeluaran (tersimpan otomatis di perangkat ini).</div>
+        </div>
+        <button type="button" class="ghost" id="btnBackFromCategories">Kembali</button>
+      </div>
+      <form class="row stack-mobile" id="addCatForm" style="margin-top:12px">
+        <select id="newCatJenis" aria-label="Jenis kategori baru">
+          <option value="Pengeluaran">Pengeluaran</option>
+          <option value="Pemasukan">Pemasukan</option>
+        </select>
+        <input id="newCatName" class="grow" type="text" placeholder="Nama kategori baru" required />
+        <button type="submit">Tambah Kategori</button>
+        <span class="note" id="catMgrMsg"></span>
+      </form>
+      <div class="cat-mgr-grid">
+        <div class="cat-mgr-col">
+          <span class="tag Pengeluaran" style="justify-self:start">Pengeluaran</span>
+          <div class="cat-mgr-items" id="catMgrOut"></div>
+        </div>
+        <div class="cat-mgr-col">
+          <span class="tag Pemasukan" style="justify-self:start">Pemasukan</span>
+          <div class="cat-mgr-items" id="catMgrIn"></div>
+        </div>
+      </div>
+    </section>
   </main>
 
   <script>
@@ -621,6 +687,13 @@
       ? window.supabase.createClient(CONFIG.supabaseUrl, CONFIG.supabaseKey)
       : null;
 
+    function cloneDefaultCategories() {
+      return {
+        Pemasukan: [...CONFIG.categories.Pemasukan],
+        Pengeluaran: [...CONFIG.categories.Pengeluaran]
+      };
+    }
+
     const store = {
       user: null,
       rows: [],
@@ -630,6 +703,7 @@
       view: "main",
       vizMonths: 1,
       budgets: {},
+      categories: cloneDefaultCategories(),
       visible: {
         valSaldo: false,
         valIn: false,
@@ -641,6 +715,84 @@
     const parseDigits = (v) => Number(String(v).replace(/\D/g, "")) || 0;
     const formatRp = (n) => (n < 0 ? "-Rp" : "Rp") + Math.abs(Number(n)).toLocaleString("id-ID");
     const formatPct = (n) => Number(n.toFixed(1)).toLocaleString("id-ID") + "%";
+
+    function categoriesStorageKey() {
+      const email = store.user?.email || "default";
+      return `hf_categories_${email}`;
+    }
+
+    function loadCategories() {
+      try {
+        const raw = localStorage.getItem(categoriesStorageKey());
+        if (!raw) {
+          store.categories = cloneDefaultCategories();
+          return;
+        }
+        const parsed = JSON.parse(raw);
+        const pem = Array.isArray(parsed?.Pemasukan) && parsed.Pemasukan.length
+          ? parsed.Pemasukan.map((x) => String(x).trim()).filter(Boolean)
+          : [...CONFIG.categories.Pemasukan];
+        const peng = Array.isArray(parsed?.Pengeluaran) && parsed.Pengeluaran.length
+          ? parsed.Pengeluaran.map((x) => String(x).trim()).filter(Boolean)
+          : [...CONFIG.categories.Pengeluaran];
+        store.categories = {
+          Pemasukan: [...new Set(pem)],
+          Pengeluaran: [...new Set(peng)]
+        };
+      } catch {
+        store.categories = cloneDefaultCategories();
+      }
+    }
+
+    function saveCategories() {
+      try {
+        localStorage.setItem(categoriesStorageKey(), JSON.stringify(store.categories));
+      } catch {
+        // Abaikan jika penyimpanan browser penuh / diblokir
+      }
+    }
+
+    function renderCategoryManager() {
+      const renderCol = (jenis, containerId) => {
+        const box = $(containerId);
+        box.innerHTML = "";
+        const list = store.categories[jenis] || [];
+        if (!list.length) {
+          box.innerHTML = `<span class="note">Belum ada kategori.</span>`;
+          return;
+        }
+        for (const name of list) {
+          const row = document.createElement("div");
+          row.className = "cat-mgr-row";
+
+          const span = document.createElement("span");
+          span.textContent = name;
+
+          const btnDel = document.createElement("button");
+          btnDel.type = "button";
+          btnDel.className = "danger";
+          btnDel.textContent = "Hapus";
+          btnDel.addEventListener("click", () => {
+            if (store.categories[jenis].length <= 1) {
+              $("catMgrMsg").textContent = `Minimal harus tersisa 1 kategori ${jenis}.`;
+              return;
+            }
+            if (!confirm(`Hapus kategori "${name}" dari ${jenis}? Transaksi lama tidak ikut terhapus.`)) return;
+            store.categories[jenis] = store.categories[jenis].filter((c) => c !== name);
+            saveCategories();
+            fillCategories($("txJenis").value, $("txKategori").value);
+            $("catMgrMsg").textContent = `Kategori "${name}" dihapus.`;
+            renderCategoryManager();
+          });
+
+          row.append(span, btnDel);
+          box.appendChild(row);
+        }
+      };
+
+      renderCol("Pengeluaran", "catMgrOut");
+      renderCol("Pemasukan", "catMgrIn");
+    }
 
     function budgetStorageKey() {
       const email = store.user?.email || "default";
@@ -713,7 +865,7 @@
       }
 
       const categories = [
-        ...new Set([...CONFIG.categories.Pengeluaran, ...spentByCat.keys()])
+        ...new Set([...store.categories.Pengeluaran, ...spentByCat.keys()])
       ];
 
       const box = $("budgetList");
@@ -851,23 +1003,39 @@
     }
 
     function fillCategories(jenis, selected) {
-      const list = CONFIG.categories[jenis] || ["Lainnya"];
-      $("txKategori").innerHTML = list.map((c) => `<option value="${c}">${c}</option>`).join("");
-      if (selected && list.includes(selected)) $("txKategori").value = selected;
+      const base = store.categories[jenis] || ["Lainnya"];
+      const list = selected && !base.includes(selected) ? [...base, selected] : base;
+      const select = $("txKategori");
+      select.innerHTML = "";
+      for (const c of list) {
+        const opt = document.createElement("option");
+        opt.value = c;
+        opt.textContent = c;
+        select.appendChild(opt);
+      }
+      if (selected && list.includes(selected)) select.value = selected;
     }
 
     function fillCategoryFilter() {
       const select = $("catFilter");
       const current = store.catFilter;
       const preset = [
-        ...CONFIG.categories.Pemasukan,
-        ...CONFIG.categories.Pengeluaran
+        ...store.categories.Pemasukan,
+        ...store.categories.Pengeluaran
       ];
       const fromRows = store.rows.map((r) => r.kategori).filter(Boolean);
       const unique = [...new Set([...preset, ...fromRows])];
-      select.innerHTML =
-        `<option value="">Semua Kategori</option>` +
-        unique.map((c) => `<option value="${c}">${c}</option>`).join("");
+      select.innerHTML = "";
+      const allOpt = document.createElement("option");
+      allOpt.value = "";
+      allOpt.textContent = "Semua Kategori";
+      select.appendChild(allOpt);
+      for (const c of unique) {
+        const opt = document.createElement("option");
+        opt.value = c;
+        opt.textContent = c;
+        select.appendChild(opt);
+      }
       select.value = unique.includes(current) ? current : "";
       store.catFilter = select.value;
     }
@@ -909,9 +1077,11 @@
 
       const isViz = store.view === "viz";
       const isBudget = store.view === "budget";
-      $("mainContent").hidden = isViz || isBudget;
+      const isCategories = store.view === "categories";
+      $("mainContent").hidden = isViz || isBudget || isCategories;
       $("vizView").hidden = !isViz;
       $("budgetView").hidden = !isBudget;
+      $("categoryView").hidden = !isCategories;
 
       $("userLabel").textContent = store.user.email;
       const ym = $("monthFilter").value;
@@ -925,6 +1095,11 @@
 
       if (isBudget) {
         renderBudget();
+        return;
+      }
+
+      if (isCategories) {
+        renderCategoryManager();
         return;
       }
 
@@ -969,11 +1144,18 @@
           const pct = monthOut ? Math.round((total / monthOut) * 100) : 0;
           const div = document.createElement("div");
           div.className = "cat-item";
-          div.innerHTML = `
-            <span>${cat}</span>
-            <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
-            <strong class="num">${formatRp(total)}</strong>
-          `;
+          const labelSpan = document.createElement("span");
+          labelSpan.textContent = cat;
+          const track = document.createElement("div");
+          track.className = "bar-track";
+          const fill = document.createElement("div");
+          fill.className = "bar-fill";
+          fill.style.width = `${pct}%`;
+          track.appendChild(fill);
+          const strong = document.createElement("strong");
+          strong.className = "num";
+          strong.textContent = formatRp(total);
+          div.append(labelSpan, track, strong);
           catBox.appendChild(div);
         }
       }
@@ -1142,6 +1324,37 @@
       store.view = "main";
       render();
     });
+    $("btnOpenCategories").addEventListener("click", () => {
+      $("catMgrMsg").textContent = "";
+      store.view = "categories";
+      render();
+    });
+    $("btnBackFromCategories").addEventListener("click", () => {
+      store.view = "main";
+      render();
+    });
+
+    $("addCatForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const jenis = $("newCatJenis").value;
+      const name = $("newCatName").value.trim().replace(/\s+/g, " ");
+      if (!name) return;
+
+      const list = store.categories[jenis] || [];
+      const exists = list.some((c) => c.toLowerCase() === name.toLowerCase());
+      if (exists) {
+        $("catMgrMsg").textContent = `Kategori "${name}" sudah ada di ${jenis}.`;
+        return;
+      }
+
+      store.categories[jenis] = [...list, name];
+      saveCategories();
+      fillCategories($("txJenis").value, $("txKategori").value);
+      $("newCatName").value = "";
+      $("catMgrMsg").textContent = `Kategori "${name}" ditambahkan ke ${jenis}.`;
+      renderCategoryManager();
+    });
+
     document.querySelectorAll("#vizPeriods button").forEach((btn) => {
       btn.addEventListener("click", () => {
         store.vizMonths = Number(btn.dataset.months);
@@ -1239,7 +1452,9 @@
       $("password").value = "";
       $("loginMsg").textContent = "";
       store.user = data.user;
+      loadCategories();
       loadBudgets();
+      fillCategories($("txJenis").value);
       render();
       await loadRows();
     });
@@ -1249,6 +1464,7 @@
       store.user = null;
       store.rows = [];
       store.budgets = {};
+      store.categories = cloneDefaultCategories();
       store.catFilter = "";
       store.catSort = "none";
       store.view = "main";
@@ -1269,7 +1485,11 @@
       }
       const { data } = await db.auth.getSession();
       store.user = data.session?.user || null;
-      if (store.user) loadBudgets();
+      if (store.user) {
+        loadCategories();
+        loadBudgets();
+        fillCategories($("txJenis").value);
+      }
       render();
       if (store.user) await loadRows();
     })();
