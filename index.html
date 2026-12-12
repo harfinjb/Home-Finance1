@@ -230,6 +230,80 @@
       height: 100%;
       background: var(--out-fg);
       border-radius: 999px;
+      transition: width 0.2s ease, background-color 0.2s ease;
+    }
+
+    .budget-list {
+      display: grid;
+      gap: 12px;
+      margin-top: 14px;
+    }
+
+    .budget-item {
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--bg);
+      display: grid;
+      gap: 8px;
+    }
+
+    .budget-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .budget-name {
+      font-weight: 700;
+      font-size: 14px;
+      color: var(--ink);
+    }
+
+    .budget-input-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .budget-input {
+      width: 140px;
+      padding: 6px 8px;
+      font-size: 13px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .budget-track {
+      height: 12px;
+      border-radius: 999px;
+      background: var(--surface-alt);
+      overflow: hidden;
+    }
+
+    .budget-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.2s ease, background-color 0.2s ease;
+    }
+
+    .budget-meta {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .budget-pct {
+      font-weight: 800;
     }
 
     .table-tools {
@@ -461,6 +535,7 @@
             </select>
             <button type="button" class="ghost" id="btnSortKat">Urut Kategori: Tanggal</button>
             <button type="button" class="ghost" id="btnOpenViz">Tampilkan Grafik</button>
+            <button type="button" class="ghost" id="btnOpenBudget">Budget</button>
           </div>
           <div class="row">
             <span class="note" id="tableCount"></span>
@@ -516,6 +591,17 @@
         <div class="legend" id="pieLegend"></div>
       </div>
     </section>
+
+    <section class="panel" id="budgetView" hidden>
+      <div class="viz-head">
+        <div>
+          <h2>Budget Pengeluaran per Kategori</h2>
+          <div class="note" id="budgetMonthLabel">-</div>
+        </div>
+        <button type="button" class="ghost" id="btnBackFromBudget">Kembali</button>
+      </div>
+      <div class="budget-list" id="budgetList"></div>
+    </section>
   </main>
 
   <script>
@@ -543,6 +629,7 @@
       catSort: "none",
       view: "main",
       vizMonths: 1,
+      budgets: {},
       visible: {
         valSaldo: false,
         valIn: false,
@@ -554,6 +641,125 @@
     const parseDigits = (v) => Number(String(v).replace(/\D/g, "")) || 0;
     const formatRp = (n) => (n < 0 ? "-Rp" : "Rp") + Math.abs(Number(n)).toLocaleString("id-ID");
     const formatPct = (n) => Number(n.toFixed(1)).toLocaleString("id-ID") + "%";
+
+    function budgetStorageKey() {
+      const email = store.user?.email || "default";
+      return `hf_budgets_${email}`;
+    }
+
+    function loadBudgets() {
+      try {
+        const raw = localStorage.getItem(budgetStorageKey());
+        store.budgets = raw ? JSON.parse(raw) : {};
+      } catch {
+        store.budgets = {};
+      }
+    }
+
+    function saveBudgets() {
+      try {
+        localStorage.setItem(budgetStorageKey(), JSON.stringify(store.budgets));
+      } catch {
+        // Abaikan jika penyimpanan browser penuh / diblokir
+      }
+    }
+
+    function budgetColor(pct) {
+      const clamped = Math.max(0, Math.min(pct, 100));
+      const hue = Math.round(135 * (1 - clamped / 100));
+      const sat = Math.round(62 + (clamped / 100) * 6);
+      const light = Math.round(38 + (clamped / 100) * 7);
+      return `hsl(${hue}, ${sat}%, ${light}%)`;
+    }
+
+    function updateBudgetCard(item, spent, budget) {
+      const fill = item.querySelector(".budget-fill");
+      const status = item.querySelector(".budget-status");
+      const pctEl = item.querySelector(".budget-pct");
+
+      if (!budget || budget <= 0) {
+        fill.style.width = "0%";
+        fill.style.backgroundColor = "#b7c7d3";
+        status.textContent = `Terpakai ${formatRp(spent)} · Budget belum diatur`;
+        pctEl.textContent = "0%";
+        pctEl.style.color = "var(--muted)";
+        return;
+      }
+
+      const rawPct = (spent / budget) * 100;
+      const barPct = Math.min(rawPct, 100);
+      const color = budgetColor(rawPct);
+
+      fill.style.width = `${barPct}%`;
+      fill.style.backgroundColor = color;
+      pctEl.textContent = formatPct(rawPct);
+      pctEl.style.color = color;
+
+      const diff = budget - spent;
+      status.textContent = diff >= 0
+        ? `Terpakai ${formatRp(spent)} dari ${formatRp(budget)} (sisa ${formatRp(diff)})`
+        : `Terpakai ${formatRp(spent)} dari ${formatRp(budget)} (lebih ${formatRp(Math.abs(diff))})`;
+    }
+
+    function renderBudget() {
+      const ym = $("monthFilter").value || new Date().toISOString().slice(0, 7);
+      $("budgetMonthLabel").textContent = `Periode: ${ym} (tersimpan otomatis di perangkat ini)`;
+
+      const spentByCat = new Map();
+      for (const r of store.rows) {
+        if (r.jenis !== "Pengeluaran") continue;
+        if (!String(r.tanggal).startsWith(ym)) continue;
+        spentByCat.set(r.kategori, (spentByCat.get(r.kategori) || 0) + Number(r.nominal || 0));
+      }
+
+      const categories = [
+        ...new Set([...CONFIG.categories.Pengeluaran, ...spentByCat.keys()])
+      ];
+
+      const box = $("budgetList");
+      box.innerHTML = "";
+
+      for (const cat of categories) {
+        const spent = spentByCat.get(cat) || 0;
+        const budget = Number(store.budgets[cat] || 0);
+
+        const item = document.createElement("div");
+        item.className = "budget-item";
+        item.innerHTML = `
+          <div class="budget-top">
+            <span class="budget-name"></span>
+            <label class="budget-input-wrap">
+              <span>Budget Rp</span>
+              <input type="text" inputmode="numeric" class="budget-input" placeholder="0" />
+            </label>
+          </div>
+          <div class="budget-track">
+            <div class="budget-fill"></div>
+          </div>
+          <div class="budget-meta">
+            <span class="budget-status"></span>
+            <span class="budget-pct"></span>
+          </div>
+        `;
+
+        item.querySelector(".budget-name").textContent = cat;
+        const input = item.querySelector(".budget-input");
+        input.value = budget ? budget.toLocaleString("id-ID") : "";
+        input.setAttribute("aria-label", `Budget ${cat}`);
+
+        input.addEventListener("input", (e) => {
+          const digits = e.target.value.replace(/\D/g, "");
+          const val = digits ? Number(digits) : 0;
+          e.target.value = val ? val.toLocaleString("id-ID") : "";
+          store.budgets[cat] = val;
+          saveBudgets();
+          updateBudgetCard(item, spent, val);
+        });
+
+        updateBudgetCard(item, spent, budget);
+        box.appendChild(item);
+      }
+    }
 
     function shiftYearMonth(ym, delta) {
       const [y, m] = ym.split("-").map(Number);
@@ -702,8 +908,10 @@
       if (!loggedIn) return;
 
       const isViz = store.view === "viz";
-      $("mainContent").hidden = isViz;
+      const isBudget = store.view === "budget";
+      $("mainContent").hidden = isViz || isBudget;
       $("vizView").hidden = !isViz;
+      $("budgetView").hidden = !isBudget;
 
       $("userLabel").textContent = store.user.email;
       const ym = $("monthFilter").value;
@@ -712,6 +920,11 @@
 
       if (isViz) {
         renderViz();
+        return;
+      }
+
+      if (isBudget) {
+        renderBudget();
         return;
       }
 
@@ -921,6 +1134,14 @@
       store.view = "main";
       render();
     });
+    $("btnOpenBudget").addEventListener("click", () => {
+      store.view = "budget";
+      render();
+    });
+    $("btnBackFromBudget").addEventListener("click", () => {
+      store.view = "main";
+      render();
+    });
     document.querySelectorAll("#vizPeriods button").forEach((btn) => {
       btn.addEventListener("click", () => {
         store.vizMonths = Number(btn.dataset.months);
@@ -1018,6 +1239,7 @@
       $("password").value = "";
       $("loginMsg").textContent = "";
       store.user = data.user;
+      loadBudgets();
       render();
       await loadRows();
     });
@@ -1026,6 +1248,7 @@
       if (db) await db.auth.signOut();
       store.user = null;
       store.rows = [];
+      store.budgets = {};
       store.catFilter = "";
       store.catSort = "none";
       store.view = "main";
@@ -1046,6 +1269,7 @@
       }
       const { data } = await db.auth.getSession();
       store.user = data.session?.user || null;
+      if (store.user) loadBudgets();
       render();
       if (store.user) await loadRows();
     })();
