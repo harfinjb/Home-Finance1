@@ -83,7 +83,7 @@
     .top {
       background:
         linear-gradient(rgba(22, 35, 44, 0.52), rgba(22, 35, 44, 0.72)),
-        url("header.jpg") center / cover no-repeat,
+        url("header.jpeg") center / cover no-repeat,
         var(--brand);
       color: #fff;
       border-radius: 14px;
@@ -204,6 +204,8 @@
     button.danger { background: var(--out-bg); color: var(--out-fg); padding: 4px 8px; font-size: 12px; }
 
     .note { font-size: 13px; color: var(--muted); }
+    .note.err { color: var(--out-fg); font-weight: 600; }
+    .note.ok { color: var(--in-fg); font-weight: 600; }
 
     .cat-list {
       display: grid;
@@ -703,6 +705,8 @@
       view: "main",
       vizMonths: 1,
       budgets: {},
+      budgetStatusText: "",
+      budgetStatusTone: "",
       categories: cloneDefaultCategories(),
       visible: {
         valSaldo: false,
@@ -712,11 +716,22 @@
     };
 
     const budgetTimers = new Map();
+    const pendingBudgets = new Map();
 
     const $ = (id) => document.getElementById(id);
     const parseDigits = (v) => Number(String(v).replace(/\D/g, "")) || 0;
     const formatRp = (n) => (n < 0 ? "-Rp" : "Rp") + Math.abs(Number(n)).toLocaleString("id-ID");
     const formatPct = (n) => Number(n.toFixed(1)).toLocaleString("id-ID") + "%";
+
+    function setBudgetStatus(text, tone = "") {
+      store.budgetStatusText = text;
+      store.budgetStatusTone = tone;
+      const el = $("budgetMonthLabel");
+      if (!el) return;
+      el.textContent = text;
+      el.classList.remove("err", "ok");
+      if (tone) el.classList.add(tone);
+    }
 
     async function loadCategories() {
       if (!db || !store.user) return;
@@ -816,7 +831,7 @@
         .select("kategori, nominal");
 
       if (error) {
-        $("budgetMonthLabel").textContent = "Gagal muat budget: " + error.message;
+        setBudgetStatus("Gagal muat budget dari Supabase: " + error.message, "err");
         return;
       }
 
@@ -824,28 +839,54 @@
       for (const row of data || []) {
         store.budgets[row.kategori] = Number(row.nominal || 0);
       }
+      const ym = $("monthFilter").value || new Date().toISOString().slice(0, 7);
+      setBudgetStatus(`Periode: ${ym} · Tersinkron dengan Supabase`, "");
+    }
+
+    async function persistBudgetCategory(kategori, nominal) {
+      if (!db || !store.user) return false;
+      pendingBudgets.delete(kategori);
+      clearTimeout(budgetTimers.get(kategori));
+      budgetTimers.delete(kategori);
+
+      const { error } = await db
+        .from("budget_rumah_tangga")
+        .upsert(
+          {
+            kategori,
+            nominal: Number(nominal || 0),
+            updated_at: new Date().toISOString()
+          },
+          { onConflict: "kategori" }
+        );
+
+      if (error) {
+        setBudgetStatus("Gagal simpan budget ke Supabase: " + error.message, "err");
+        return false;
+      }
+
+      if (pendingBudgets.size === 0) {
+        setBudgetStatus(`Budget "${kategori}" tersimpan di Supabase.`, "ok");
+      }
+      return true;
     }
 
     function saveBudgetCategory(kategori, nominal) {
+      pendingBudgets.set(kategori, Number(nominal || 0));
       clearTimeout(budgetTimers.get(kategori));
-      const timer = setTimeout(async () => {
-        if (!db || !store.user) return;
-        const { error } = await db
-          .from("budget_rumah_tangga")
-          .upsert(
-            {
-              kategori,
-              nominal: Number(nominal || 0),
-              updated_at: new Date().toISOString()
-            },
-            { onConflict: "kategori" }
-          );
-
-        if (error) {
-          $("budgetMonthLabel").textContent = "Gagal simpan budget: " + error.message;
-        }
-      }, 400);
+      setBudgetStatus(`Menyimpan budget "${kategori}"...`, "");
+      const timer = setTimeout(() => {
+        persistBudgetCategory(kategori, nominal);
+      }, 250);
       budgetTimers.set(kategori, timer);
+    }
+
+    async function flushPendingBudgets() {
+      const entries = [...pendingBudgets.entries()];
+      if (!entries.length) return;
+      await Promise.all(
+        entries.map(([kategori, nominal]) => persistBudgetCategory(kategori, nominal))
+      );
     }
 
     function budgetColor(pct) {
@@ -887,7 +928,11 @@
 
     function renderBudget() {
       const ym = $("monthFilter").value || new Date().toISOString().slice(0, 7);
-      $("budgetMonthLabel").textContent = `Periode: ${ym} (tersinkron lewat Supabase)`;
+      if (store.budgetStatusTone === "err") {
+        setBudgetStatus(store.budgetStatusText, "err");
+      } else {
+        setBudgetStatus(`Periode: ${ym} · Tersinkron dengan Supabase`, "");
+      }
 
       const spentByCat = new Map();
       for (const r of store.rows) {
@@ -938,6 +983,12 @@
           store.budgets[cat] = val;
           saveBudgetCategory(cat, val);
           updateBudgetCard(item, spent, val);
+        });
+
+        input.addEventListener("blur", () => {
+          if (pendingBudgets.has(cat)) {
+            persistBudgetCategory(cat, pendingBudgets.get(cat));
+          }
         });
 
         updateBudgetCard(item, spent, budget);
@@ -1349,12 +1400,14 @@
       render();
     });
     $("btnOpenBudget").addEventListener("click", async () => {
+      await flushPendingBudgets();
       store.view = "budget";
       render();
       await Promise.all([loadCategories(), loadBudgets()]);
       if (store.view === "budget") renderBudget();
     });
-    $("btnBackFromBudget").addEventListener("click", () => {
+    $("btnBackFromBudget").addEventListener("click", async () => {
+      await flushPendingBudgets();
       store.view = "main";
       render();
     });
@@ -1369,6 +1422,15 @@
     $("btnBackFromCategories").addEventListener("click", () => {
       store.view = "main";
       render();
+    });
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") {
+        flushPendingBudgets();
+      }
+    });
+    window.addEventListener("pagehide", () => {
+      flushPendingBudgets();
     });
 
     $("addCatForm").addEventListener("submit", async (e) => {
@@ -1504,12 +1566,16 @@
     });
 
     $("btnLogout").addEventListener("click", async () => {
+      await flushPendingBudgets();
       if (db) await db.auth.signOut();
       budgetTimers.forEach((timer) => clearTimeout(timer));
       budgetTimers.clear();
+      pendingBudgets.clear();
       store.user = null;
       store.rows = [];
       store.budgets = {};
+      store.budgetStatusText = "";
+      store.budgetStatusTone = "";
       store.categories = cloneDefaultCategories();
       store.catFilter = "";
       store.catSort = "none";
