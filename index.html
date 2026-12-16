@@ -24,6 +24,8 @@
       --in-fg: #1e603d;
       --out-bg: #f9e1e1;
       --out-fg: #8f2424;
+      --debt-bg: #fdf0d8;
+      --debt-fg: #8c5a08;
       --pie-in: #278655;
       --pie-out: #c93b3b;
     }
@@ -37,7 +39,7 @@
       background: var(--bg);
     }
 
-    h1, h2 {
+    h1, h2, h3 {
       font-family: "Fraunces", Georgia, serif;
       letter-spacing: -0.01em;
     }
@@ -83,7 +85,7 @@
     .top {
       background:
         linear-gradient(rgba(22, 35, 44, 0.52), rgba(22, 35, 44, 0.72)),
-        url("header.jpeg") center / cover no-repeat,
+        url("header.jpg") center / cover no-repeat,
         var(--brand);
       color: #fff;
       border-radius: 14px;
@@ -132,6 +134,12 @@
       gap: 12px;
     }
 
+    .cards-4 {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+
     .stat-label { font-size: 12px; color: var(--muted); font-weight: 600; }
     .stat-row {
       margin-top: 4px;
@@ -148,6 +156,7 @@
     }
     .stat-val.in { color: var(--in-fg); }
     .stat-val.out { color: var(--out-fg); }
+    .stat-val.debt { color: var(--debt-fg); }
 
     .eye-btn {
       background: transparent;
@@ -202,6 +211,7 @@
     button.ghost.active { background: var(--brand); color: #fff; }
     button.light { background: rgba(255, 255, 255, 0.2); color: #fff; border: 1px solid rgba(255, 255, 255, 0.35); }
     button.danger { background: var(--out-bg); color: var(--out-fg); padding: 4px 8px; font-size: 12px; }
+    button.success { background: var(--in-bg); color: var(--in-fg); padding: 4px 8px; font-size: 12px; }
 
     .note { font-size: 13px; color: var(--muted); }
     .note.err { color: var(--out-fg); font-weight: 600; }
@@ -372,6 +382,54 @@
       font-weight: 600;
     }
 
+    .pecahan-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    .pecahan-card {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 12px;
+      background: var(--bg);
+      display: grid;
+      gap: 8px;
+    }
+
+    .pecahan-title {
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--brand);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .pecahan-meta {
+      font-size: 12px;
+      color: var(--muted);
+      display: grid;
+      gap: 3px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .pecahan-meta strong {
+      color: var(--ink);
+    }
+
+    .pecahan-meta strong.low {
+      color: var(--out-fg);
+    }
+
+    .pecahan-input {
+      width: 90px;
+      padding: 6px 8px;
+      font-size: 14px;
+      font-weight: 700;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+
     .table-tools {
       padding: 10px 12px;
       border-bottom: 1px solid var(--line);
@@ -447,6 +505,7 @@
     }
     .tag.Pemasukan { background: var(--in-bg); color: var(--in-fg); }
     .tag.Pengeluaran { background: var(--out-bg); color: var(--out-fg); }
+    .tag.Hutang { background: var(--debt-bg); color: var(--debt-fg); }
 
     .viz-head {
       display: flex;
@@ -506,11 +565,24 @@
       margin-top: 2px;
     }
 
+    .sub-section-title {
+      margin: 0 0 4px;
+      font-size: 16px;
+      color: var(--brand);
+    }
+
     [hidden] { display: none !important; }
+
+    @media (max-width: 820px) {
+      .cards-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .pecahan-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
 
     @media (max-width: 640px) {
       .app { padding: 10px; }
       .cards { grid-template-columns: 1fr; }
+      .cards-4 { grid-template-columns: 1fr; }
+      .pecahan-grid { grid-template-columns: 1fr; }
       .viz-body { grid-template-columns: 1fr; }
       .cat-mgr-grid { grid-template-columns: 1fr; }
       .cat-item { grid-template-columns: 1fr auto; }
@@ -604,6 +676,7 @@
             <button type="button" class="ghost" id="btnOpenViz">Tampilkan Grafik</button>
             <button type="button" class="ghost" id="btnOpenBudget">Budget</button>
             <button type="button" class="ghost" id="btnOpenCategories">Kategori</button>
+            <button type="button" class="ghost" id="btnOpenWedding">Keuangan Pernikahan</button>
           </div>
           <div class="row">
             <span class="note" id="tableCount"></span>
@@ -712,6 +785,143 @@
         </div>
       </div>
     </section>
+
+    <div id="weddingView" hidden style="display:grid;gap:12px">
+      <section class="panel">
+        <div class="viz-head">
+          <div>
+            <h2>Keuangan Pernikahan (Adat Batak)</h2>
+            <div class="note" id="wedStatusLabel">Pemasukan, Pengeluaran, Hutang/DP, dan Uang Receh Pecahan</div>
+          </div>
+          <div class="row">
+            <button type="button" class="ghost active" id="btnWedTabMain">Transaksi &amp; Hutang</button>
+            <button type="button" class="ghost" id="btnWedTabPecahan">Uang Receh (Blok)</button>
+            <button type="button" class="ghost" id="btnBackFromWedding">Kembali</button>
+          </div>
+        </div>
+      </section>
+
+      <div id="wedMainPane" style="display:grid;gap:12px">
+        <section class="cards-4">
+          <div class="panel">
+            <div class="stat-label">Total Pemasukan</div>
+            <div class="stat-val in" id="wedValIn">Rp0</div>
+          </div>
+          <div class="panel">
+            <div class="stat-label">Total Pengeluaran + DP</div>
+            <div class="stat-val out" id="wedValOut">Rp0</div>
+          </div>
+          <div class="panel">
+            <div class="stat-label">Sisa Hutang (Belum Lunas)</div>
+            <div class="stat-val debt" id="wedValDebt">Rp0</div>
+          </div>
+          <div class="panel">
+            <div class="stat-label">Sisa Saldo Kas</div>
+            <div class="stat-val" id="wedValSaldo">Rp0</div>
+          </div>
+        </section>
+
+        <form class="panel row stack-mobile" id="wedTxForm">
+          <input id="wedTanggal" type="date" required />
+          <select id="wedJenis" aria-label="Jenis transaksi pernikahan">
+            <option value="Pengeluaran">Pengeluaran</option>
+            <option value="Pemasukan">Pemasukan</option>
+            <option value="Hutang">Hutang (DP)</option>
+          </select>
+          <input id="wedKategori" type="text" placeholder="Kategori (mis. Gedung, Catering, Ulos)" required style="width:180px" />
+          <input id="wedKet" class="grow" type="text" placeholder="Keterangan" required />
+          <input id="wedTagihan" class="w-num" type="text" inputmode="numeric" placeholder="Total Tagihan" hidden />
+          <input id="wedNominal" class="w-num" type="text" inputmode="numeric" placeholder="Nominal (Rp)" required />
+          <button type="submit" id="wedSubmit">Simpan</button>
+          <span class="note" id="wedTxMsg"></span>
+        </form>
+
+        <section class="panel table-wrap">
+          <div class="table-tools">
+            <div class="row">
+              <select id="wedFilterJenis" aria-label="Filter jenis transaksi pernikahan">
+                <option value="">Semua Jenis</option>
+                <option value="Pemasukan">Pemasukan</option>
+                <option value="Pengeluaran">Pengeluaran</option>
+                <option value="Hutang">Hutang (DP)</option>
+              </select>
+            </div>
+            <span class="note" id="wedCount">0 baris</span>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>Tanggal</th>
+                <th>Jenis</th>
+                <th>Kategori</th>
+                <th>Keterangan</th>
+                <th class="num">Total Tagihan</th>
+                <th class="num">Dibayar / Nominal</th>
+                <th class="num">Sisa Hutang</th>
+                <th>Status</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="wedTxBody"></tbody>
+          </table>
+        </section>
+      </div>
+
+      <div id="wedPecahanPane" hidden style="display:grid;gap:12px">
+        <section class="panel">
+          <div class="viz-head">
+            <div>
+              <h3 class="sub-section-title">Stok Uang Receh / Pecahan (1 Blok = 100 Lembar)</h3>
+              <div class="note" id="pecahanStatusLabel">Atur jumlah blok awal tiap pecahan — tersinkron otomatis ke Supabase.</div>
+            </div>
+            <div class="stat-label" id="pecahanTotalSummary">Total Awal: Rp0 · Sisa: Rp0</div>
+          </div>
+          <div class="pecahan-grid" id="pecahanGrid"></div>
+        </section>
+
+        <section class="panel" style="display:grid;gap:10px">
+          <h3 class="sub-section-title">Catat Pengeluaran Pecahan</h3>
+          <form class="row stack-mobile" id="pecahanOutForm">
+            <input id="pecTanggal" type="date" required />
+            <select id="pecNominal" aria-label="Pecahan">
+              <option value="1000">Rp1.000</option>
+              <option value="2000">Rp2.000</option>
+              <option value="5000">Rp5.000</option>
+              <option value="20000">Rp20.000</option>
+            </select>
+            <input id="pecJumlah" type="number" min="1" step="1" placeholder="Jumlah" required style="width:110px" />
+            <select id="pecSatuan" aria-label="Satuan">
+              <option value="lembar">Lembar</option>
+              <option value="blok">Blok (×100 lembar)</option>
+            </select>
+            <input id="pecKet" class="grow" type="text" placeholder="Keterangan (mis. Tumpak, Piso-piso, Uang receh amplop)" required />
+            <button type="submit">Catat Keluar</button>
+            <span class="note" id="pecOutMsg"></span>
+          </form>
+        </section>
+
+        <section class="panel table-wrap">
+          <div class="table-tools">
+            <strong style="font-size:13px;color:var(--brand)">Riwayat Pengeluaran Pecahan</strong>
+            <span class="note" id="pecOutCount">0 baris</span>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>Tanggal</th>
+                <th>Pecahan</th>
+                <th class="num">Jumlah (Lembar)</th>
+                <th class="num">Total Nilai</th>
+                <th>Keterangan</th>
+                <th>Dicatat</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="pecOutBody"></tbody>
+          </table>
+        </section>
+      </div>
+    </div>
   </main>
 
   <script>
@@ -721,7 +931,9 @@
       categories: {
         Pemasukan: ["Gaji", "Tunjangan", "Amplop Pernikahan", "Usaha / Sampingan", "Lainnya"],
         Pengeluaran: ["Makan & Dapur", "Tagihan & Listrik", "Transport", "Rumah Tangga", "Tabungan / Investasi", "Hiburan & Olahraga", "Lainnya"]
-      }
+      },
+      pecahanList: [1000, 2000, 5000, 20000],
+      lembarPerBlok: 100
     };
 
     const EYE_OPEN = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>`;
@@ -754,11 +966,17 @@
         valSaldo: false,
         valIn: false,
         valOut: false
-      }
+      },
+      wedTab: "main",
+      wedRows: [],
+      wedFilterJenis: "",
+      pecahanStok: { 1000: 0, 2000: 0, 5000: 0, 20000: 0 },
+      pecahanOut: []
     };
 
     const budgetTimers = new Map();
     const pendingBudgets = new Map();
+    const pecahanTimers = new Map();
 
     const $ = (id) => document.getElementById(id);
     const parseDigits = (v) => Number(String(v).replace(/\D/g, "")) || 0;
@@ -1076,6 +1294,331 @@
       }
     }
 
+    async function loadWeddingData() {
+      if (!db || !store.user) return;
+      $("wedStatusLabel").textContent = "Memuat data pernikahan...";
+      const [txRes, stokRes, outRes] = await Promise.all([
+        db
+          .from("nikah_transaksi")
+          .select("id, tanggal, jenis, kategori, keterangan, total_tagihan, nominal, status, dicatat_oleh")
+          .order("tanggal", { ascending: false })
+          .order("id", { ascending: false }),
+        db
+          .from("nikah_pecahan_stok")
+          .select("pecahan, jumlah_blok"),
+        db
+          .from("nikah_pecahan_keluar")
+          .select("id, tanggal, pecahan, jumlah_lembar, keterangan, dicatat_oleh")
+          .order("tanggal", { ascending: false })
+          .order("id", { ascending: false })
+      ]);
+
+      const err = txRes.error || stokRes.error || outRes.error;
+      if (err) {
+        $("wedStatusLabel").textContent = "Gagal muat data pernikahan: " + err.message;
+        $("wedStatusLabel").className = "note err";
+        return;
+      }
+
+      store.wedRows = txRes.data || [];
+      store.pecahanStok = { 1000: 0, 2000: 0, 5000: 0, 20000: 0 };
+      for (const row of stokRes.data || []) {
+        store.pecahanStok[Number(row.pecahan)] = Number(row.jumlah_blok || 0);
+      }
+      store.pecahanOut = outRes.data || [];
+      $("wedStatusLabel").textContent = "Pemasukan, Pengeluaran, Hutang/DP, dan Uang Receh Pecahan";
+      $("wedStatusLabel").className = "note";
+    }
+
+    function syncWedFormMode() {
+      const isDebt = $("wedJenis").value === "Hutang";
+      $("wedTagihan").hidden = !isDebt;
+      $("wedTagihan").required = isDebt;
+      $("wedNominal").placeholder = isDebt ? "DP / Sudah Dibayar" : "Nominal (Rp)";
+    }
+
+    function renderWedding() {
+      const isPecahan = store.wedTab === "pecahan";
+      $("wedMainPane").hidden = isPecahan;
+      $("wedPecahanPane").hidden = !isPecahan;
+      $("btnWedTabMain").classList.toggle("active", !isPecahan);
+      $("btnWedTabPecahan").classList.toggle("active", isPecahan);
+
+      if (isPecahan) {
+        renderPecahan();
+        return;
+      }
+
+      let totalIn = 0;
+      let totalOut = 0;
+      let totalDebt = 0;
+
+      for (const r of store.wedRows) {
+        const nom = Number(r.nominal || 0);
+        const tag = Number(r.total_tagihan || 0);
+        if (r.jenis === "Pemasukan") {
+          totalIn += nom;
+        } else if (r.jenis === "Pengeluaran") {
+          totalOut += nom;
+        } else if (r.jenis === "Hutang") {
+          totalOut += nom;
+          if (r.status !== "Lunas") {
+            totalDebt += Math.max(tag - nom, 0);
+          }
+        }
+      }
+
+      $("wedValIn").textContent = formatRp(totalIn);
+      $("wedValOut").textContent = formatRp(totalOut);
+      $("wedValDebt").textContent = formatRp(totalDebt);
+      $("wedValSaldo").textContent = formatRp(totalIn - totalOut);
+
+      const rows = store.wedFilterJenis
+        ? store.wedRows.filter((r) => r.jenis === store.wedFilterJenis)
+        : store.wedRows;
+
+      $("wedCount").textContent = `${rows.length} baris`;
+      const tbody = $("wedTxBody");
+      tbody.innerHTML = "";
+
+      if (!rows.length) {
+        tbody.innerHTML = `<tr><td colspan="9" class="note">Belum ada transaksi pernikahan.</td></tr>`;
+        return;
+      }
+
+      for (const r of rows) {
+        const isDebt = r.jenis === "Hutang";
+        const tagihan = isDebt ? Number(r.total_tagihan || 0) : Number(r.nominal || 0);
+        const dibayar = Number(r.nominal || 0);
+        const sisa = isDebt && r.status !== "Lunas" ? Math.max(tagihan - dibayar, 0) : 0;
+
+        const tr = document.createElement("tr");
+
+        const tdTgl = document.createElement("td");
+        tdTgl.textContent = r.tanggal;
+        const tdJenis = document.createElement("td");
+        tdJenis.innerHTML = `<span class="tag ${r.jenis}">${r.jenis}</span>`;
+        const tdKat = document.createElement("td");
+        tdKat.textContent = r.kategori;
+        const tdKet = document.createElement("td");
+        tdKet.textContent = r.keterangan;
+        const tdTag = document.createElement("td");
+        tdTag.className = "num";
+        tdTag.textContent = isDebt ? formatRp(tagihan) : "-";
+        const tdNom = document.createElement("td");
+        tdNom.className = "num";
+        tdNom.textContent = formatRp(dibayar);
+        const tdSisa = document.createElement("td");
+        tdSisa.className = "num";
+        tdSisa.textContent = isDebt ? formatRp(sisa) : "-";
+        if (sisa > 0) tdSisa.style.color = "var(--debt-fg)";
+        const tdStat = document.createElement("td");
+        tdStat.textContent = r.status || "Lunas";
+
+        const tdAct = document.createElement("td");
+        tdAct.className = "row";
+
+        if (isDebt && r.status !== "Lunas") {
+          const btnPay = document.createElement("button");
+          btnPay.type = "button";
+          btnPay.className = "success";
+          btnPay.textContent = "Lunasi";
+          btnPay.addEventListener("click", async () => {
+            if (!confirm(`Lunasi sisa hutang "${r.keterangan}" sebesar ${formatRp(sisa)}?`)) return;
+            const { data, error } = await db
+              .from("nikah_transaksi")
+              .update({ nominal: tagihan, status: "Lunas" })
+              .eq("id", r.id)
+              .select("id, tanggal, jenis, kategori, keterangan, total_tagihan, nominal, status, dicatat_oleh")
+              .single();
+            if (error) {
+              $("wedTxMsg").textContent = "Gagal lunasi: " + error.message;
+              return;
+            }
+            store.wedRows = store.wedRows.map((x) => (x.id === r.id ? data : x));
+            $("wedTxMsg").textContent = "Hutang ditandai lunas.";
+            renderWedding();
+          });
+          tdAct.appendChild(btnPay);
+        }
+
+        const btnDel = document.createElement("button");
+        btnDel.type = "button";
+        btnDel.className = "danger";
+        btnDel.textContent = "Hapus";
+        btnDel.addEventListener("click", async () => {
+          if (!confirm(`Hapus catatan "${r.keterangan}"?`)) return;
+          const { error } = await db.from("nikah_transaksi").delete().eq("id", r.id);
+          if (error) {
+            $("wedTxMsg").textContent = "Gagal hapus: " + error.message;
+            return;
+          }
+          store.wedRows = store.wedRows.filter((x) => x.id !== r.id);
+          renderWedding();
+        });
+        tdAct.appendChild(btnDel);
+
+        tr.append(tdTgl, tdJenis, tdKat, tdKet, tdTag, tdNom, tdSisa, tdStat, tdAct);
+        tbody.appendChild(tr);
+      }
+    }
+
+    function savePecahanStok(pecahan, jumlahBlok) {
+      clearTimeout(pecahanTimers.get(pecahan));
+      $("pecahanStatusLabel").textContent = `Menyimpan stok Rp${pecahan.toLocaleString("id-ID")}...`;
+      const timer = setTimeout(async () => {
+        const { error } = await db
+          .from("nikah_pecahan_stok")
+          .upsert(
+            {
+              pecahan,
+              jumlah_blok: Number(jumlahBlok || 0),
+              updated_at: new Date().toISOString()
+            },
+            { onConflict: "pecahan" }
+          );
+        if (error) {
+          $("pecahanStatusLabel").textContent = "Gagal simpan stok: " + error.message;
+          $("pecahanStatusLabel").className = "note err";
+          return;
+        }
+        $("pecahanStatusLabel").textContent = `Stok Rp${pecahan.toLocaleString("id-ID")} tersimpan di Supabase.`;
+        $("pecahanStatusLabel").className = "note ok";
+      }, 300);
+      pecahanTimers.set(pecahan, timer);
+    }
+
+    function renderPecahan() {
+      const keluarByPecahan = { 1000: 0, 2000: 0, 5000: 0, 20000: 0 };
+      for (const row of store.pecahanOut) {
+        const p = Number(row.pecahan);
+        if (p in keluarByPecahan) {
+          keluarByPecahan[p] += Number(row.jumlah_lembar || 0);
+        }
+      }
+
+      let grandAwal = 0;
+      let grandSisa = 0;
+      const grid = $("pecahanGrid");
+      grid.innerHTML = "";
+
+      for (const p of CONFIG.pecahanList) {
+        const blok = Number(store.pecahanStok[p] || 0);
+        const lembarAwal = blok * CONFIG.lembarPerBlok;
+        const nilaiAwal = lembarAwal * p;
+        const lembarKeluar = keluarByPecahan[p] || 0;
+        const sisaLembar = lembarAwal - lembarKeluar;
+        const sisaBlok = (sisaLembar / CONFIG.lembarPerBlok).toLocaleString("id-ID", { maximumFractionDigits: 2 });
+        const sisaNilai = sisaLembar * p;
+
+        grandAwal += nilaiAwal;
+        grandSisa += sisaNilai;
+
+        const card = document.createElement("div");
+        card.className = "pecahan-card";
+
+        const title = document.createElement("div");
+        title.className = "pecahan-title";
+        title.textContent = formatRp(p);
+
+        const label = document.createElement("label");
+        label.className = "budget-input-wrap";
+        const spanLbl = document.createElement("span");
+        spanLbl.textContent = "Stok Blok:";
+        const input = document.createElement("input");
+        input.type = "number";
+        input.min = "0";
+        input.step = "1";
+        input.className = "pecahan-input";
+        input.value = String(blok);
+        input.setAttribute("aria-label", `Jumlah blok pecahan ${p}`);
+        label.append(spanLbl, input);
+
+        const meta = document.createElement("div");
+        meta.className = "pecahan-meta";
+        const updateMeta = (curBlok) => {
+          const lAwal = curBlok * CONFIG.lembarPerBlok;
+          const nAwal = lAwal * p;
+          const sLembar = lAwal - lembarKeluar;
+          const sBlok = (sLembar / CONFIG.lembarPerBlok).toLocaleString("id-ID", { maximumFractionDigits: 2 });
+          const sNilai = sLembar * p;
+          meta.innerHTML = `
+            <div>Awal: <strong>${lAwal.toLocaleString("id-ID")} lbr</strong> (${formatRp(nAwal)})</div>
+            <div>Keluar: <strong>${lembarKeluar.toLocaleString("id-ID")} lbr</strong> (${formatRp(lembarKeluar * p)})</div>
+            <div>Sisa: <strong class="${sLembar < 0 ? "low" : ""}">${sLembar.toLocaleString("id-ID")} lbr (${sBlok} blok)</strong></div>
+            <div>Nilai sisa: <strong class="${sLembar < 0 ? "low" : ""}">${formatRp(sNilai)}</strong></div>
+          `;
+        };
+        updateMeta(blok);
+
+        input.addEventListener("input", (e) => {
+          const val = Math.max(0, Math.floor(Number(e.target.value) || 0));
+          store.pecahanStok[p] = val;
+          updateMeta(val);
+          let gAwal = 0;
+          let gSisa = 0;
+          for (const px of CONFIG.pecahanList) {
+            const b = Number(store.pecahanStok[px] || 0);
+            const lA = b * CONFIG.lembarPerBlok;
+            gAwal += lA * px;
+            gSisa += (lA - (keluarByPecahan[px] || 0)) * px;
+          }
+          $("pecahanTotalSummary").textContent = `Total Awal: ${formatRp(gAwal)} · Sisa: ${formatRp(gSisa)}`;
+          savePecahanStok(p, val);
+        });
+
+        card.append(title, label, meta);
+        grid.appendChild(card);
+      }
+
+      $("pecahanTotalSummary").textContent = `Total Awal: ${formatRp(grandAwal)} · Sisa: ${formatRp(grandSisa)}`;
+
+      $("pecOutCount").textContent = `${store.pecahanOut.length} baris`;
+      const tbody = $("pecOutBody");
+      tbody.innerHTML = "";
+      if (!store.pecahanOut.length) {
+        tbody.innerHTML = `<tr><td colspan="7" class="note">Belum ada pengeluaran uang receh / pecahan.</td></tr>`;
+        return;
+      }
+
+      for (const r of store.pecahanOut) {
+        const tr = document.createElement("tr");
+        const cells = [
+          ["", r.tanggal],
+          ["", formatRp(r.pecahan)],
+          ["num", Number(r.jumlah_lembar).toLocaleString("id-ID") + " lbr"],
+          ["num", formatRp(Number(r.pecahan) * Number(r.jumlah_lembar))],
+          ["", r.keterangan],
+          ["", String(r.dicatat_oleh || "").split("@")[0]]
+        ];
+        cells.forEach(([cls, text]) => {
+          const td = document.createElement("td");
+          if (cls) td.className = cls;
+          td.textContent = text;
+          tr.appendChild(td);
+        });
+
+        const tdAct = document.createElement("td");
+        const btnDel = document.createElement("button");
+        btnDel.type = "button";
+        btnDel.className = "danger";
+        btnDel.textContent = "Hapus";
+        btnDel.addEventListener("click", async () => {
+          if (!confirm(`Hapus pengeluaran pecahan ${formatRp(r.pecahan)} (${r.jumlah_lembar} lbr)?`)) return;
+          const { error } = await db.from("nikah_pecahan_keluar").delete().eq("id", r.id);
+          if (error) {
+            $("pecOutMsg").textContent = "Gagal hapus: " + error.message;
+            return;
+          }
+          store.pecahanOut = store.pecahanOut.filter((x) => x.id !== r.id);
+          renderPecahan();
+        });
+        tdAct.appendChild(btnDel);
+        tr.appendChild(tdAct);
+        tbody.appendChild(tr);
+      }
+    }
+
     function shiftYearMonth(ym, delta) {
       const [y, m] = ym.split("-").map(Number);
       const d = new Date(y, m - 1 + delta, 1);
@@ -1241,10 +1784,12 @@
       const isViz = store.view === "viz";
       const isBudget = store.view === "budget";
       const isCategories = store.view === "categories";
-      $("mainContent").hidden = isViz || isBudget || isCategories;
+      const isWedding = store.view === "wedding";
+      $("mainContent").hidden = isViz || isBudget || isCategories || isWedding;
       $("vizView").hidden = !isViz;
       $("budgetView").hidden = !isBudget;
       $("categoryView").hidden = !isCategories;
+      $("weddingView").hidden = !isWedding;
 
       $("userLabel").textContent = store.user.email;
       const ym = $("monthFilter").value;
@@ -1263,6 +1808,11 @@
 
       if (isCategories) {
         renderCategoryManager();
+        return;
+      }
+
+      if (isWedding) {
+        renderWedding();
         return;
       }
 
@@ -1504,6 +2054,127 @@
       render();
     });
 
+    $("btnOpenWedding").addEventListener("click", async () => {
+      store.view = "wedding";
+      store.wedTab = "main";
+      syncWedFormMode();
+      render();
+      await loadWeddingData();
+      if (store.view === "wedding") renderWedding();
+    });
+    $("btnBackFromWedding").addEventListener("click", () => {
+      store.view = "main";
+      render();
+    });
+    $("btnWedTabMain").addEventListener("click", () => {
+      store.wedTab = "main";
+      renderWedding();
+    });
+    $("btnWedTabPecahan").addEventListener("click", () => {
+      store.wedTab = "pecahan";
+      renderWedding();
+    });
+    $("wedJenis").addEventListener("change", syncWedFormMode);
+    $("wedFilterJenis").addEventListener("change", (e) => {
+      store.wedFilterJenis = e.target.value;
+      renderWedding();
+    });
+
+    ["wedTagihan", "wedNominal"].forEach((id) => {
+      $(id).addEventListener("input", (e) => {
+        const digits = e.target.value.replace(/\D/g, "");
+        e.target.value = digits ? Number(digits).toLocaleString("id-ID") : "";
+      });
+    });
+
+    $("wedTxForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!db || !store.user) return;
+      const jenis = $("wedJenis").value;
+      const isDebt = jenis === "Hutang";
+      const nominal = parseDigits($("wedNominal").value);
+      const totalTagihan = isDebt ? parseDigits($("wedTagihan").value) : nominal;
+
+      if (isDebt && totalTagihan <= 0) {
+        $("wedTxMsg").textContent = "Total tagihan harus lebih dari 0.";
+        return;
+      }
+      if (!isDebt && nominal <= 0) {
+        $("wedTxMsg").textContent = "Nominal harus lebih dari 0.";
+        return;
+      }
+      if (isDebt && nominal > totalTagihan) {
+        $("wedTxMsg").textContent = "DP tidak boleh melebihi total tagihan.";
+        return;
+      }
+
+      const payload = {
+        tanggal: $("wedTanggal").value,
+        jenis,
+        kategori: $("wedKategori").value.trim(),
+        keterangan: $("wedKet").value.trim(),
+        total_tagihan: totalTagihan,
+        nominal,
+        status: isDebt && nominal < totalTagihan ? "Belum Lunas" : "Lunas",
+        dicatat_oleh: store.user.email
+      };
+
+      const { data, error } = await db
+        .from("nikah_transaksi")
+        .insert(payload)
+        .select("id, tanggal, jenis, kategori, keterangan, total_tagihan, nominal, status, dicatat_oleh")
+        .single();
+
+      if (error) {
+        $("wedTxMsg").textContent = "Gagal simpan: " + error.message;
+        return;
+      }
+
+      store.wedRows.unshift(data);
+      $("wedKategori").value = "";
+      $("wedKet").value = "";
+      $("wedTagihan").value = "";
+      $("wedNominal").value = "";
+      $("wedTxMsg").textContent = "Transaksi pernikahan tersimpan.";
+      renderWedding();
+    });
+
+    $("pecahanOutForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!db || !store.user) return;
+      const jumlah = Math.floor(Number($("pecJumlah").value) || 0);
+      if (jumlah <= 0) {
+        $("pecOutMsg").textContent = "Jumlah harus lebih dari 0.";
+        return;
+      }
+      const satuan = $("pecSatuan").value;
+      const jumlahLembar = satuan === "blok" ? jumlah * CONFIG.lembarPerBlok : jumlah;
+      const payload = {
+        tanggal: $("pecTanggal").value,
+        pecahan: Number($("pecNominal").value),
+        jumlah_lembar: jumlahLembar,
+        keterangan: $("pecKet").value.trim(),
+        dicatat_oleh: store.user.email
+      };
+
+      const { data, error } = await db
+        .from("nikah_pecahan_keluar")
+        .insert(payload)
+        .select("id, tanggal, pecahan, jumlah_lembar, keterangan, dicatat_oleh")
+        .single();
+
+      if (error) {
+        $("pecOutMsg").textContent = "Gagal simpan: " + error.message;
+        return;
+      }
+
+      store.pecahanOut.unshift(data);
+      $("pecJumlah").value = "";
+      $("pecKet").value = "";
+      $("pecOutMsg").textContent = `Pengeluaran ${jumlahLembar.toLocaleString("id-ID")} lembar tersimpan.`;
+      renderPecahan();
+    });
+
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "hidden") {
         flushPendingBudgets();
@@ -1651,6 +2322,8 @@
       budgetTimers.forEach((timer) => clearTimeout(timer));
       budgetTimers.clear();
       pendingBudgets.clear();
+      pecahanTimers.forEach((timer) => clearTimeout(timer));
+      pecahanTimers.clear();
       store.user = null;
       store.rows = [];
       store.budgets = {};
@@ -1661,6 +2334,11 @@
       store.catSort = "none";
       store.view = "main";
       store.vizMonths = 1;
+      store.wedTab = "main";
+      store.wedRows = [];
+      store.wedFilterJenis = "";
+      store.pecahanStok = { 1000: 0, 2000: 0, 5000: 0, 20000: 0 };
+      store.pecahanOut = [];
       store.visible = { valSaldo: false, valIn: false, valOut: false };
       resetForm();
       render();
@@ -1668,6 +2346,8 @@
 
     const today = new Date().toISOString().slice(0, 10);
     $("monthFilter").value = today.slice(0, 7);
+    $("wedTanggal").value = today;
+    $("pecTanggal").value = today;
     resetForm();
 
     (async () => {
