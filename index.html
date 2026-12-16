@@ -791,7 +791,7 @@
         <div class="viz-head">
           <div>
             <h2>Keuangan Pernikahan (Adat Batak)</h2>
-            <div class="note" id="wedStatusLabel">Pemasukan, Pengeluaran, Hutang/DP, dan Uang Receh Pecahan</div>
+            <div class="note" id="wedStatusLabel">Pemasukan, Pengeluaran, Hutang/DP, Pelunasan, dan Uang Receh Pecahan</div>
           </div>
           <div class="row">
             <button type="button" class="ghost active" id="btnWedTabMain">Transaksi &amp; Hutang</button>
@@ -827,12 +827,15 @@
             <option value="Pengeluaran">Pengeluaran</option>
             <option value="Pemasukan">Pemasukan</option>
             <option value="Hutang">Hutang (DP)</option>
+            <option value="Pelunasan">Pelunasan (Hutang)</option>
           </select>
           <input id="wedKategori" type="text" placeholder="Kategori (mis. Gedung, Catering, Ulos)" required style="width:180px" />
+          <select id="wedPelunasanSelect" aria-label="Pilih kategori belum lunas" hidden style="min-width:220px"></select>
           <input id="wedKet" class="grow" type="text" placeholder="Keterangan" required />
           <input id="wedTagihan" class="w-num" type="text" inputmode="numeric" placeholder="Total Tagihan" hidden />
           <input id="wedNominal" class="w-num" type="text" inputmode="numeric" placeholder="Nominal (Rp)" required />
           <button type="submit" id="wedSubmit">Simpan</button>
+          <button type="button" class="ghost" id="wedCancel" hidden>Batal Edit</button>
           <span class="note" id="wedTxMsg"></span>
         </form>
 
@@ -969,6 +972,7 @@
       },
       wedTab: "main",
       wedRows: [],
+      wedEditingId: null,
       wedFilterJenis: "",
       pecahanStok: { 1000: 0, 2000: 0, 5000: 0, 20000: 0 },
       pecahanOut: []
@@ -1326,15 +1330,107 @@
         store.pecahanStok[Number(row.pecahan)] = Number(row.jumlah_blok || 0);
       }
       store.pecahanOut = outRes.data || [];
-      $("wedStatusLabel").textContent = "Pemasukan, Pengeluaran, Hutang/DP, dan Uang Receh Pecahan";
+      $("wedStatusLabel").textContent = "Pemasukan, Pengeluaran, Hutang/DP, Pelunasan, dan Uang Receh Pecahan";
       $("wedStatusLabel").className = "note";
     }
 
+    function getUnpaidWedDebts() {
+      return store.wedRows.filter(
+        (r) => r.jenis === "Hutang" && r.status !== "Lunas" && Number(r.total_tagihan || 0) > Number(r.nominal || 0)
+      );
+    }
+
+    function fillWedPelunasanOptions() {
+      const sel = $("wedPelunasanSelect");
+      const prev = sel.value;
+      const debts = getUnpaidWedDebts();
+      sel.innerHTML = "";
+      if (!debts.length) {
+        const opt = document.createElement("option");
+        opt.value = "";
+        opt.textContent = "Tidak ada hutang yang belum lunas";
+        sel.appendChild(opt);
+        return;
+      }
+      const placeholder = document.createElement("option");
+      placeholder.value = "";
+      placeholder.textContent = "-- Pilih kategori yang belum lunas --";
+      sel.appendChild(placeholder);
+      for (const d of debts) {
+        const sisa = Math.max(Number(d.total_tagihan || 0) - Number(d.nominal || 0), 0);
+        const opt = document.createElement("option");
+        opt.value = String(d.id);
+        opt.textContent = `${d.kategori} - ${d.keterangan} (sisa ${formatRp(sisa)})`;
+        sel.appendChild(opt);
+      }
+      if (prev && debts.some((d) => String(d.id) === prev)) {
+        sel.value = prev;
+      }
+    }
+
     function syncWedFormMode() {
-      const isDebt = $("wedJenis").value === "Hutang";
+      const jenis = $("wedJenis").value;
+      const isDebt = jenis === "Hutang";
+      const isPelunasan = jenis === "Pelunasan";
+
+      $("wedKategori").hidden = isPelunasan;
+      $("wedKategori").required = !isPelunasan;
+
+      $("wedPelunasanSelect").hidden = !isPelunasan;
+      $("wedPelunasanSelect").required = isPelunasan;
+      if (isPelunasan) fillWedPelunasanOptions();
+
+      $("wedKet").hidden = isPelunasan;
+      $("wedKet").required = !isPelunasan;
+
       $("wedTagihan").hidden = !isDebt;
       $("wedTagihan").required = isDebt;
-      $("wedNominal").placeholder = isDebt ? "DP / Sudah Dibayar" : "Nominal (Rp)";
+
+      if (isPelunasan) {
+        $("wedNominal").placeholder = "Nominal Pelunasan (Rp)";
+        if (!store.wedEditingId) $("wedSubmit").textContent = "Bayar Pelunasan";
+      } else if (isDebt) {
+        $("wedNominal").placeholder = "DP / Sudah Dibayar";
+        if (!store.wedEditingId) $("wedSubmit").textContent = "Simpan";
+      } else {
+        $("wedNominal").placeholder = "Nominal (Rp)";
+        if (!store.wedEditingId) $("wedSubmit").textContent = "Simpan";
+      }
+    }
+
+    function resetWedForm() {
+      store.wedEditingId = null;
+      $("wedTanggal").value = new Date().toISOString().slice(0, 10);
+      $("wedJenis").disabled = false;
+      $("wedJenis").value = "Pengeluaran";
+      $("wedKategori").value = "";
+      $("wedPelunasanSelect").value = "";
+      $("wedKet").value = "";
+      $("wedTagihan").value = "";
+      $("wedNominal").value = "";
+      $("wedSubmit").textContent = "Simpan";
+      $("wedCancel").hidden = true;
+      syncWedFormMode();
+    }
+
+    function startWedEdit(row) {
+      store.wedEditingId = row.id;
+      $("wedTanggal").value = row.tanggal;
+      $("wedJenis").value = row.jenis;
+      $("wedJenis").disabled = false;
+      syncWedFormMode();
+      $("wedKategori").value = row.kategori;
+      $("wedKet").value = row.keterangan;
+      if (row.jenis === "Hutang") {
+        $("wedTagihan").value = Number(row.total_tagihan || 0).toLocaleString("id-ID");
+      } else {
+        $("wedTagihan").value = "";
+      }
+      $("wedNominal").value = Number(row.nominal || 0).toLocaleString("id-ID");
+      $("wedSubmit").textContent = "Perbarui";
+      $("wedCancel").hidden = false;
+      $("wedTxMsg").textContent = `Mengedit "${row.keterangan}".`;
+      $("wedTxForm").scrollIntoView({ behavior: "smooth", block: "center" });
     }
 
     function renderWedding() {
@@ -1347,6 +1443,10 @@
       if (isPecahan) {
         renderPecahan();
         return;
+      }
+
+      if ($("wedJenis").value === "Pelunasan") {
+        fillWedPelunasanOptions();
       }
 
       let totalIn = 0;
@@ -1418,6 +1518,15 @@
         const tdAct = document.createElement("td");
         tdAct.className = "row";
 
+        const btnEdit = document.createElement("button");
+        btnEdit.type = "button";
+        btnEdit.className = "ghost";
+        btnEdit.style.padding = "4px 8px";
+        btnEdit.style.fontSize = "12px";
+        btnEdit.textContent = "Edit";
+        btnEdit.addEventListener("click", () => startWedEdit(r));
+        tdAct.appendChild(btnEdit);
+
         if (isDebt && r.status !== "Lunas") {
           const btnPay = document.createElement("button");
           btnPay.type = "button";
@@ -1454,6 +1563,7 @@
             return;
           }
           store.wedRows = store.wedRows.filter((x) => x.id !== r.id);
+          if (store.wedEditingId === r.id) resetWedForm();
           renderWedding();
         });
         tdAct.appendChild(btnDel);
@@ -2057,12 +2167,13 @@
     $("btnOpenWedding").addEventListener("click", async () => {
       store.view = "wedding";
       store.wedTab = "main";
-      syncWedFormMode();
+      resetWedForm();
       render();
       await loadWeddingData();
       if (store.view === "wedding") renderWedding();
     });
     $("btnBackFromWedding").addEventListener("click", () => {
+      resetWedForm();
       store.view = "main";
       render();
     });
@@ -2074,7 +2185,24 @@
       store.wedTab = "pecahan";
       renderWedding();
     });
-    $("wedJenis").addEventListener("change", syncWedFormMode);
+    $("wedJenis").addEventListener("change", () => {
+      if ($("wedJenis").value === "Pelunasan" && store.wedEditingId) {
+        store.wedEditingId = null;
+        $("wedCancel").hidden = true;
+      }
+      syncWedFormMode();
+    });
+    $("wedPelunasanSelect").addEventListener("change", (e) => {
+      const id = e.target.value;
+      const debt = store.wedRows.find((r) => String(r.id) === id);
+      if (!debt) {
+        $("wedNominal").value = "";
+        return;
+      }
+      const sisa = Math.max(Number(debt.total_tagihan || 0) - Number(debt.nominal || 0), 0);
+      $("wedNominal").value = sisa ? sisa.toLocaleString("id-ID") : "";
+    });
+    $("wedCancel").addEventListener("click", resetWedForm);
     $("wedFilterJenis").addEventListener("change", (e) => {
       store.wedFilterJenis = e.target.value;
       renderWedding();
@@ -2091,6 +2219,49 @@
       e.preventDefault();
       if (!db || !store.user) return;
       const jenis = $("wedJenis").value;
+
+      if (jenis === "Pelunasan") {
+        const targetId = $("wedPelunasanSelect").value;
+        const debt = store.wedRows.find((r) => String(r.id) === targetId);
+        if (!debt) {
+          $("wedTxMsg").textContent = "Pilih kategori hutang yang belum lunas.";
+          return;
+        }
+        const bayar = parseDigits($("wedNominal").value);
+        const tagihan = Number(debt.total_tagihan || 0);
+        const sudah = Number(debt.nominal || 0);
+        const sisa = Math.max(tagihan - sudah, 0);
+        if (bayar <= 0) {
+          $("wedTxMsg").textContent = "Nominal pelunasan harus lebih dari 0.";
+          return;
+        }
+        if (bayar > sisa) {
+          $("wedTxMsg").textContent = `Nominal pelunasan melebihi sisa hutang (${formatRp(sisa)}).`;
+          return;
+        }
+        const newNominal = sudah + bayar;
+        const newStatus = newNominal >= tagihan ? "Lunas" : "Belum Lunas";
+
+        const { data, error } = await db
+          .from("nikah_transaksi")
+          .update({ nominal: newNominal, status: newStatus })
+          .eq("id", debt.id)
+          .select("id, tanggal, jenis, kategori, keterangan, total_tagihan, nominal, status, dicatat_oleh")
+          .single();
+
+        if (error) {
+          $("wedTxMsg").textContent = "Gagal simpan pelunasan: " + error.message;
+          return;
+        }
+        store.wedRows = store.wedRows.map((x) => (x.id === debt.id ? data : x));
+        resetWedForm();
+        $("wedTxMsg").textContent = newStatus === "Lunas"
+          ? `Hutang "${data.kategori} - ${data.keterangan}" sudah lunas.`
+          : `Pembayaran ${formatRp(bayar)} tercatat. Sisa: ${formatRp(tagihan - newNominal)}.`;
+        renderWedding();
+        return;
+      }
+
       const isDebt = jenis === "Hutang";
       const nominal = parseDigits($("wedNominal").value);
       const totalTagihan = isDebt ? parseDigits($("wedTagihan").value) : nominal;
@@ -2119,6 +2290,26 @@
         dicatat_oleh: store.user.email
       };
 
+      if (store.wedEditingId) {
+        const { data, error } = await db
+          .from("nikah_transaksi")
+          .update(payload)
+          .eq("id", store.wedEditingId)
+          .select("id, tanggal, jenis, kategori, keterangan, total_tagihan, nominal, status, dicatat_oleh")
+          .single();
+
+        if (error) {
+          $("wedTxMsg").textContent = "Gagal perbarui: " + error.message;
+          return;
+        }
+
+        store.wedRows = store.wedRows.map((x) => (x.id === store.wedEditingId ? data : x));
+        resetWedForm();
+        $("wedTxMsg").textContent = "Transaksi pernikahan diperbarui.";
+        renderWedding();
+        return;
+      }
+
       const { data, error } = await db
         .from("nikah_transaksi")
         .insert(payload)
@@ -2131,10 +2322,7 @@
       }
 
       store.wedRows.unshift(data);
-      $("wedKategori").value = "";
-      $("wedKet").value = "";
-      $("wedTagihan").value = "";
-      $("wedNominal").value = "";
+      resetWedForm();
       $("wedTxMsg").textContent = "Transaksi pernikahan tersimpan.";
       renderWedding();
     });
@@ -2336,11 +2524,13 @@
       store.vizMonths = 1;
       store.wedTab = "main";
       store.wedRows = [];
+      store.wedEditingId = null;
       store.wedFilterJenis = "";
       store.pecahanStok = { 1000: 0, 2000: 0, 5000: 0, 20000: 0 };
       store.pecahanOut = [];
       store.visible = { valSaldo: false, valIn: false, valOut: false };
       resetForm();
+      resetWedForm();
       render();
     });
 
